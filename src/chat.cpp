@@ -149,7 +149,7 @@ int ProtocolLine(void* store, uint8_t type, const uint64_t* text, uint32_t c, ui
         return 0;
     void* cl = g_client.load(std::memory_order_relaxed);
     if (cl && store == *reinterpret_cast<void**>(static_cast<uint8_t*>(cl) + kClientChat)) {
-        host::ClientLine(line, length, c, *reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(cl) + 0x466b44));
+        host::ClientLine(line, length, c, *reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(cl) + 0x46a154 /* 0x466b44 before 2026-12-01 */));
         return 2;
     }
     return host::HostLine(line, length, d, answer, capacity);

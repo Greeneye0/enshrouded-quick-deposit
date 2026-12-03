@@ -129,7 +129,7 @@ edit it while the game is closed.
 |---|---|---|
 | `enabled` | `1` | `0` turns the mod off |
 | `doubleSortMs` | `500` | how quickly the second G must follow; `0` turns double-G off |
-| `hotkey` | (none) | optional extra key: a letter, digit, `F1`-`F24`, `Mouse4`..., with `Shift+`, `Ctrl+`, `Alt+`, or a code such as `0x76`; a controller button after a comma: `F6, Pad:LB+A` |
+| `hotkey` | (none) | optional extra key: a letter, digit, `F1`-`F24`, `Mouse4`..., with `Shift+`, `Ctrl+`, `Alt+`, or a code such as `0x76`; a controller button after a comma: `F6, Pad:LB+A`. It works while you play inside a base, not in menus, on the map or while you type in the chat; the A of `Pad:LB+A` (a chord's face or D-pad button) does not reach the game there |
 | `delayMs` | `100` | pause between chest commands (the host takes about one per network tick); each retry pass also waits this much longer than the last. Raise it if chests get skipped on a laggy server |
 | `settleMs` | `1500` | the longest wait for the server's changes before the next step and the report (it moves on as soon as your backpack stops changing) |
 | `tier2` | `on` | `on`, `dry` (only report the plan) or `off` (only "Deposit Stacks") |
@@ -139,7 +139,7 @@ edit it while the game is closed.
 | `newItems` | `sort` | `stay` leaves items no chest holds yet in the backpack |
 | `chat` | `full` | the deposit report in your chat: `full` (every chest and what stayed), `short` (one summary line) or `off`; the report file always has everything |
 | `glowMs` | `10000` | how long the chests a deposit filled glow green after you close the inventory; `0` turns it off |
-| `keepKey` | `K, Pad:LS` | over a stack in your inventory: keep it in the backpack; same format as `hotkey`; on a controller it marks the selected slot; empty turns it off |
+| `keepKey` | `K, Pad:LS` | over a stack in your inventory: keep it in the backpack; same format as `hotkey`; on a controller it marks the selected slot; it works in the inventory and with a chest open, not while you type; empty turns it off |
 | `keepItems` | (none) | what K marked, e.g. `Straw x50,Torch` (no amount: every one); one list per character, under `[Keep.<character id>]` |
 | `language` | `auto` | the language of the key hints and chat lines (the report file stays English): `auto` follows the game, or `english`, `german`, `french`, `italian`, `spanish`, `brazilian`, `polish`, `russian`, `ukrainian`, `turkish`, `japanese`, `koreana`, `schinese`, `tchinese`, `thai` |
 

@@ -343,7 +343,7 @@ bool LocaUsable()
         auto* ui = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(*g_locaRoot) + 0xd0);
         if (ui) {
             g_uiState = ui;
-            g_locaDb = *reinterpret_cast<const uint8_t**>(ui + 0x33ce8);
+            g_locaDb = *reinterpret_cast<const uint8_t**>(ui + 0x34328); // 0x33ce8 before the 2026-12-01 patch
         }
         return ui != nullptr;
     } __except (EXCEPTION_EXECUTE_HANDLER) {

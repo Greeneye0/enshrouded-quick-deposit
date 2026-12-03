@@ -2,7 +2,7 @@
 //
 // 140cd5af0 doActionHints(span{entries, count}, options) draws the bar at the bottom of a menu
 // screen; screens collect their entries in a list at *(G + 0xd0) + 0x32e30 (16 x 0x48 bytes,
-// count byte at +0x480) and pass it as the span. Each entry is drawn by
+// count byte at +0x480; 0x333e8, 16 x 0x50 and +0x500 since the 2026-12-01 patch) and pass it as the span. Each entry is drawn by
 // 140cd5300 doActionHint(entry, params):
 //   +0x00 u8 input action: the key glyph comes from its binding record,
 //         *(G + 0xd0) + 0x10 + action * 0xc4 + 0xf26c (keyboard: u16 device 1 at +0, u16 HID
@@ -42,16 +42,19 @@ HintsFn g_originalHints = nullptr;
 HintFn g_originalHint = nullptr;
 void** g_root = nullptr;
 
-constexpr size_t kEntry = 0x48;
+// The game's hint entry: 0x48 bytes up to the 11-04 build, 0x50 since the 2026-12-01 patch (8 bytes
+// inserted at +0x38; the fields used here, below +0x38, stayed). Read from the bar's loop in Init.
+constexpr size_t kMaxEntry = 0x80;
+size_t kEntry = 0x50;
 constexpr int kMaxEntries = 16;
-constexpr size_t kUiBindings = 0x10 + 0xf26c;
+constexpr size_t kUiBindings = 0x10 + 0xf57c; // 0xf26c before the 2026-12-01 patch
 constexpr size_t kBinding = 0xc4;
 constexpr uint16_t kHidG = 0x0a;
 
 bool g_depositHint = false;
 greeneye::input::SharedBinding g_keep;
 bool g_keepAllowed = true;
-alignas(16) uint8_t g_entries[(kMaxEntries + 2) * kEntry];
+alignas(16) uint8_t g_entries[(kMaxEntries + 2) * kMaxEntry];
 // Quick Deposit's hints among g_entries that show another key than their copied action's, while
 // the bar draws.
 struct Swap {
@@ -265,6 +268,16 @@ uint64_t HintHook(uint8_t* entry, void* params)
 
 } // namespace
 
+bool KeepScreen()
+{
+    if (!keep::BackpackShown())
+        return false;
+    // Without the bar's hook there is no hint to follow: wherever backpack slots draw, as before.
+    if (!g_originalHints)
+        return true;
+    return GetTickCount64() - g_sortDrawnAt <= kScreenStaleMs || keep::ChestShown();
+}
+
 void SetKeep(const greeneye::input::Binding& binding)
 {
     if (g_keepAllowed)
@@ -275,16 +288,25 @@ bool Init(bool depositHint)
 {
     g_depositHint = depositHint;
     greeneye::hints::Init(greeneye::Host());
+    // The entry size, from doActionHints' loop: inc rsi; add r14, size; cmp rsi, [r12+8].
+    if (const uint8_t* step = FindUnique("48 FF C6 49 83 C6 ?? 49 3B 74 24 08"); step && step[6] >= 0x40 &&
+                                                                                step[6] <= kMaxEntry && step[6] % 8 == 0)
+        kEntry = step[6];
+    else {
+        Log("hints: the entry size was not found - no key hints");
+        return false;
+    }
     // doActionHints: mov [rsp+20h], rbx; push rbp, rsi, rdi, r12, r13 (12 bytes)
     auto* bar = FindUnique("48 89 5C 24 20 55 56 57 41 54 41 55 48 8D 6C 24 C9 48 81 EC B0 00 00 00");
-    // doActionHint: mov rax, rsp; push rbp, rsi, rdi, r14; lea rbp, [rax-228h] (15 bytes)
-    auto* one = FindUnique("48 8B C4 55 56 57 41 56 48 8D A8 D8 FD FF FF 48 81 EC 08 03 00 00 F6 41 1A 04");
+    // doActionHint by the code after its prologue (sub rsp; test byte [rcx+1Ah], 4). Since the
+    // 2026-12-01 patch: push rbp, rbx, rsi, rdi; lea rbp, [rsp-1F8h] (13 bytes; it was 15 before).
+    auto* one = FindFunction("48 81 EC ?? ?? 00 00 F6 41 1A 04");
     g_root = reinterpret_cast<void**>(ResolveRipConsensus("48 8B 05 ?? ?? ?? ?? 48 8B 88 D0 00 00 00", 3, 7));
     if (!bar || !one || !g_root) {
         Log("hints: signatures not found (%p %p %p) - no key hints", bar, one, reinterpret_cast<void*>(g_root));
         return false;
     }
-    g_originalHint = static_cast<HintFn>(InstallHook(one, reinterpret_cast<void*>(&HintHook), 15));
+    g_originalHint = static_cast<HintFn>(InstallHook(one, reinterpret_cast<void*>(&HintHook), 13));
     g_originalHints = static_cast<HintsFn>(InstallHook(bar, reinterpret_cast<void*>(&HintsHook), 12));
     if (!g_originalHint) {
         g_keep.Set(greeneye::input::Binding{}); // the hints would show the copied action's key

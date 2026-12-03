@@ -463,7 +463,7 @@ void InitWholeBase()
     uint8_t* call = FindUnique("48 8D 4C 24 30 E8 ?? ?? ?? ?? 48 8D 8D B0 01 00 00 44 38 6C 24 30");
     uint8_t* area = call ? CallTarget(call + 5) : nullptr;
     // mov edx, ebx; mov rcx, r15; call Entity; test rax, rax; jz ...; mov r8, [rbp+78h]
-    uint8_t* prop = FindUnique("8B D3 49 8B CF E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B 45 78");
+    uint8_t* prop = FindUnique("8B D3 49 8B CF E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B 45");
     if (!collect || !area || !prop) {
         Log("host: whole-base deposits unavailable (%p %p %p)", collect, area, prop);
         return;

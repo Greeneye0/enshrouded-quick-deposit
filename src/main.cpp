@@ -14,13 +14,14 @@
 #include "station.h"
 #include "keep.h"
 #include "log.h"
+#include "place.h"
 #include "../../common/greeneye.h"
 #ifdef QD_BRIDGE
 #include "../dev/bridge.h"
 namespace bridge_ops { void Register(); }
 #endif
 
-#define QD_VERSION "1.3.26"
+#define QD_VERSION "1.3.27"
 
 bool LoadProxyTargets();
 
@@ -35,11 +36,15 @@ static DWORD WINAPI HotkeyThread(LPVOID run)
     while (g_hotkeyRun.load() == static_cast<unsigned>(reinterpret_cast<uintptr_t>(run))) {
         if (RefreshKeys(g_config)) {
             keep::SetBinding(g_config.keepBinding);
+            place::SetBindings(g_config.hotkey, g_config.keepBinding);
             if (g_keepHints)
                 hints::SetKeep(g_config.keepBinding);
         }
+        // Only while playing inside a base with nothing being typed (place.h): a letter typed in the
+        // chat, or the key on the map or the pause menu, deposited before. A press counts only when
+        // it begins there.
         bool down = greeneye::input::Held(g_config.hotkey);
-        if (down && !wasDown)
+        if (down && !wasDown && place::DepositKeys())
             client::RequestDeposit(g_config);
         wasDown = down;
         Sleep(20);
@@ -79,6 +84,7 @@ static void StartMod()
     client::SetConfig(g_config);
     keep::Load(g_config.keepItems, g_config.keepKey);
     keep::SetBinding(g_config.keepBinding);
+    place::SetBindings(g_config.hotkey, g_config.keepBinding);
     voiceline::SetEnabled(!g_config.noFun);
     character::Init();
     bool keepShown = keep::Init();
@@ -95,6 +101,7 @@ static void StartMod()
     g_keepHints = keepShown;
     hints::Init(g_config.doubleSortMs > 0);
     hints::SetKeep(keepShown ? g_config.keepBinding : greeneye::input::Binding{});
+    place::Init();
 #ifdef QD_BRIDGE
     bridge_ops::Register();
     bridge::Start(QD_VERSION "-dev");

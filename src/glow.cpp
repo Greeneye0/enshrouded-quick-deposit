@@ -180,6 +180,34 @@ bool SamePlace(void* registry, uint32_t entity, const float* position)
 }
 
 // At the end of a render system's iteration, on its own thread.
+// The renderer's place in a scene, from the game's scene wrappers ("mov rcx, [rcx + x]; jmp", dozens of them): 0x98 up
+// to the 11-04 build, 0xa0 since the 2026-12-01 patch (as Find's nativehighlight). 0: not found, no glow.
+size_t g_sceneRenderer = 0; // set by Init
+size_t SceneRendererOffset()
+{
+    auto base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
+    auto nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+    auto sec = IMAGE_FIRST_SECTION(nt);
+    unsigned counts[0x10]{}; // 0x80..0xf8 in steps of 8
+    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
+        if (memcmp(sec->Name, ".text", 5) != 0) continue;
+        const uint8_t* p = base + sec->VirtualAddress;
+        const size_t n = sec->Misc.VirtualSize;
+        for (size_t k = 1; k + 8 <= n; ++k) {
+            if (p[k] != 0x48 || p[k + 1] != 0x8B || p[k + 2] != 0x89 || p[k - 1] != 0xCC || p[k + 7] != 0xE9) continue;
+            uint32_t disp;
+            memcpy(&disp, p + k + 3, 4);
+            if (disp >= 0x80 && disp < 0x100 && !(disp & 7)) ++counts[(disp - 0x80) / 8];
+        }
+    }
+    unsigned best = 0;
+    for (unsigned i = 1; i < 0x10; ++i)
+        if (counts[i] > counts[best]) best = i;
+    const size_t offset = counts[best] >= 20 ? 0x80 + best * 8 : 0;
+    Log("glow: the renderer is at scene +0x%zx (from the game's scene wrappers)", offset);
+    return offset;
+}
+
 void Apply(void* iter, void* view, const System& system)
 {
     auto state = Read<uint8_t*>(iter);
@@ -195,7 +223,7 @@ void Apply(void* iter, void* view, const System& system)
     if (!viewSize)
         return;
     void* scene = Read<void*>(view, viewSize - 8);
-    void* renderer = scene ? Read<void*>(scene, 0x98) : nullptr;
+    void* renderer = scene && g_sceneRenderer ? Read<void*>(scene, g_sceneRenderer) : nullptr;
     if (!renderer)
         return;
     void* registries[16] = {};
@@ -330,6 +358,7 @@ float* Colour1(float* out, uint32_t colour)
 
 bool Init()
 {
+    g_sceneRenderer = SceneRendererOffset();
     auto next = FindUnique("40 57 48 83 EC 20 4C 8B 01 48 8B FA 8B 41 08 4C 8B C9 49 3B 80 ?? 08 00 00");
     auto setter = FindUnique("48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 20 33 DB 4D 8B F0 48 8B FA "
                              "48 8B F1 48 39 5A 08 76 46 66 66 0F 1F 84 00 00 00 00 00 48 8B 07 41 B0 01 48 8B CE 8B "
@@ -361,12 +390,20 @@ bool Init()
     return ok;
 }
 
+constexpr ULONGLONG kSameDepositMs = 2000;
+
 void Pulse(const uint32_t* chests, int count, uint32_t ms)
 {
     if (!g_next || count <= 0)
         return;
     ULONGLONG now = GetTickCount64();
     AcquireSRWLockExclusive(&g_lock);
+    // A new deposit ends the earlier deposit's glows: the chests it lit stop at once (the next render pass puts their
+    // highlight back), so only where this deposit went is lit (the user, 2026-12-02). Chests lit in the last two
+    // seconds stay: the same deposit can arrive in pieces (its own report and the host's filled list).
+    for (unsigned i = 0; i < g_count; ++i)
+        if (now - g_targets[i].lit > kSameDepositMs && g_targets[i].until > now)
+            g_targets[i].until = now;
     for (int i = 0; i < count; ++i) {
         float pos[3];
         if (!inv::Position(chests[i], pos))

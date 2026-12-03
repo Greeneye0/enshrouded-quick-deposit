@@ -17,7 +17,7 @@
 // Layouts confirmed in game (build 1269579):
 //   client + 0x47d4e0 -> client world; client + 0x466b44 local player handle,
 //   player id = (handle & 0x3f) + 1; world + 0x2c18 local player position (int64 x, y, z);
-//   world + 0x2c68 base permission object; world + 0x3ec8 -> base registry.
+//   world + 0x2cb8 base permission object; world + 0x3f18 -> base registry (0x2c68 / 0x3ec8 before 2026-12-01).
 //   "Deposit Stacks": cmd 0x2c, flag index 1 (RefillStacks) on, target = chest, source = player.
 //   Move one stack:  cmd 0x2c, no flag, target slot = (page entity, index) at +0x10,
 //                    source slot = (page entity, index) at +0x1c.
@@ -40,6 +40,7 @@
 #include "character.h"
 #include "chat.h"
 #include "../../common/greeneye.h"
+#include "../../common/ui_commands.h"
 #include "client.h"
 #include "inventory.h"
 #include "glow.h"
@@ -47,6 +48,7 @@
 #include "keep.h"
 #include "lang.h"
 #include "match.h"
+#include "place.h"
 #include "log.h"
 #include "scan.h"
 
@@ -68,14 +70,14 @@ Config g_pending;
 Config g_cfg;
 bool g_broken = false;
 
-constexpr size_t kAppUi = 0x352a0;
+constexpr size_t kAppUi = 0x358e0; // 0x352a0 before the 2026-12-01 patch
 constexpr size_t kUiClient = 0x1b8;
-constexpr size_t kClientWorld = 0x47d4e0;
-constexpr size_t kClientPlayer = 0x466b44;
+constexpr size_t kClientWorld = 0x480af0; // 0x47d4e0 before the 2026-12-01 patch
+constexpr size_t kClientPlayer = 0x46a154; // 0x466b44 before the 2026-12-01 patch
 size_t g_textChatAllowed = 0; // client flag: the server allows text chat (0: not found)
-constexpr size_t kWorldPlayerPos = 0x2c18;
-constexpr size_t kWorldPermissions = 0x2c68;
-constexpr size_t kWorldBases = 0x3ec8;
+constexpr size_t kWorldPlayerPos = 0x2c68; // 0x2c18 before the 2026-12-01 patch (Find reads it from code: WorldPlayerPos)
+constexpr size_t kWorldPermissions = 0x2cb8; // 0x2c68 before the 2026-12-01 patch
+constexpr size_t kWorldBases = 0x3f18; // 0x3ec8 before the 2026-12-01 patch
 
 constexpr size_t kRegPermissions = 0x10;
 constexpr size_t kRegBaseCount = 0x24;
@@ -87,7 +89,7 @@ constexpr size_t kBaseMin = 0xF0;
 constexpr size_t kBaseMax = 0x100;
 
 constexpr size_t kCmdSize = 0x28;
-constexpr uint8_t kCmdTransfer = 0x2c;
+constexpr uint8_t kCmdTransfer = greeneye::uicmd::kTransfer; // 0x2c before the 2026-12-01 patch
 constexpr size_t kCmdFlagIndex = 0x04;
 constexpr size_t kCmdFlagOn = 0x08;
 constexpr size_t kCmdTarget = 0x0c;
@@ -316,6 +318,33 @@ struct BaseScan {
     bool readable = false; // inventories readable (registry known)
 };
 
+// The base whose box holds pos, or null.
+uint8_t* BaseAt(uint8_t* reg, const float* pos)
+{
+    uint32_t baseCount = At<uint32_t>(reg, kRegBaseCount);
+    for (uint32_t b = 0; b < baseCount && b < 1024; ++b) {
+        uint8_t* cand = reg + kRegBases + b * kBaseStride;
+        const float* lo = &At<float>(cand, kBaseMin);
+        const float* hi = &At<float>(cand, kBaseMax);
+        if (pos[0] >= lo[0] && pos[0] < hi[0] && pos[1] >= lo[1] && pos[1] < hi[1] && pos[2] >= lo[2] && pos[2] < hi[2])
+            return cand;
+    }
+    return nullptr;
+}
+
+// Whether you stand inside a base now, as ScanBase finds it (for the hotkey's place, place.h).
+bool StandingInBase(void* cl)
+{
+    auto* world = cl ? At<uint8_t*>(cl, kClientWorld) : nullptr;
+    auto* reg = world ? At<uint8_t*>(world, kWorldBases) : nullptr;
+    if (!reg || !At<uint32_t>(cl, kClientPlayer) || At<uint8_t*>(reg, kRegPermissions) != world + kWorldPermissions)
+        return false;
+    float pos[3];
+    for (int i = 0; i < 3; ++i)
+        pos[i] = static_cast<float>(At<int64_t>(world, kWorldPlayerPos + 8 * i)) * kFixedToMeters;
+    return BaseAt(reg, pos) != nullptr;
+}
+
 bool ScanBase(void* cl, const Config& cfg, BaseScan& out, std::string& why)
 {
     auto* world = cl ? At<uint8_t*>(cl, kClientWorld) : nullptr;
@@ -334,15 +363,7 @@ bool ScanBase(void* cl, const Config& cfg, BaseScan& out, std::string& why)
         out.pos[i] = static_cast<float>(At<int64_t>(world, kWorldPlayerPos + 8 * i)) * kFixedToMeters;
     inv::DetectPosition(out.playerId, out.pos); // once the registry is known; before containers go by position
 
-    uint32_t baseCount = At<uint32_t>(reg, kRegBaseCount);
-    for (uint32_t b = 0; b < baseCount && b < 1024 && !out.base; ++b) {
-        uint8_t* cand = reg + kRegBases + b * kBaseStride;
-        const float* lo = &At<float>(cand, kBaseMin);
-        const float* hi = &At<float>(cand, kBaseMax);
-        if (out.pos[0] >= lo[0] && out.pos[0] < hi[0] && out.pos[1] >= lo[1] && out.pos[1] < hi[1] &&
-            out.pos[2] >= lo[2] && out.pos[2] < hi[2])
-            out.base = cand;
-    }
+    out.base = BaseAt(reg, out.pos);
     if (!out.base) {
         char buf[96];
         _snprintf_s(buf, _TRUNCATE, "not inside a base (%.0f, %.0f, %.0f)", out.pos[0], out.pos[1], out.pos[2]);
@@ -1476,6 +1497,14 @@ void Tick(void* app)
     character::Tick(g_client, world != nullptr);
     keep::FollowCharacter();
     UpdateBackpackPages();
+    // Where the keys act (place.h), before the keep key reads it; the base every 200 ms.
+    static ULONGLONG inBaseAt = 0;
+    static bool inBase = false;
+    if (GetTickCount64() - inBaseAt >= 200) {
+        inBaseAt = GetTickCount64();
+        inBase = world && StandingInBase(g_client);
+    }
+    place::Update(g_client, inBase);
     keep::Tick();
     // Gear you put away in a chest loses its mark (keep.h UnmarkStored); every few seconds, and
     // never during a deposit (which leaves kept items where they are anyway).
@@ -1641,7 +1670,7 @@ void SafeTick(void* app)
 // G in the inventory is "Sort Inventory" (UI command 0x2d, which becomes a
 // SortInventoryEvent). Two of them within doubleSortMs start a deposit; both still sort, so G
 // keeps working as usual. Sorting only exists while an inventory is open.
-constexpr uint8_t kCmdSortInventory = 0x2d;
+constexpr uint8_t kCmdSortInventory = greeneye::uicmd::kSortInventory; // 0x2d before the 2026-12-01 patch
 constexpr size_t kCmdSortOwner = 0x04; // u32: the entity whose inventory it sorts (you: your player id)
 Config g_baseCfg;
 ULONGLONG g_lastSort = 0;
@@ -1745,10 +1774,25 @@ bool Init()
     uint8_t* loop;
     uint8_t* dispatch;
     bool ok = true;
-    ok &= Find(loop, "UiCommandLoop", "40 53 55 56 57 41 54 41 55 41 56 41 57 48 81 EC 98 00 00 00 48 8D 81 78 4F 03 00");
-    ok &= Find(dispatch, "UiDispatch", "4C 8B DC 55 56 57 49 8D AB 18 FF FF FF");
+    // UiCommandLoop by the code after its prologue; its first 13 bytes are 8 whole pushes in both
+    // the 11-04 and the 2026-12-01 build (that patch reordered them and added a frame pointer).
+    loop = FindFunction("48 81 EC ?? ?? 00 00 48 8D 81 ?? ?? 03 00 48 8B F9 48 8B C8");
+    if (!loop)
+        Log("signature not found: UiCommandLoop");
+    ok &= loop != nullptr;
+    ok &= Find(dispatch, "UiDispatch", "4C 8B DC 55 56 57 49 8D AB ?? ?? FF FF 48 81 EC ?? ?? 00 00 0F B6 02 48 8B F2 FF");
     if (!ok)
         return false;
+    // Quick Deposit moves items with the game's UI commands: only with the command table they are numbered for.
+    if (!greeneye::uicmd::TableMatches(dispatch, [](const void* p, void* out, size_t n) {
+            if (const GreeneyeHost* host = greeneye::Host())
+                host->read(p, out, n);
+            else
+                memcpy(out, p, n);
+        })) {
+        Log("inactive: the game's UI commands are numbered differently in this game version");
+        return false;
+    }
     if (!inv::Init())
         Log("inventory reading unavailable - only Deposit Stacks will run");
     if (!chat::Init())
@@ -1906,7 +1950,7 @@ bool SendChatLine(const char* text)
     size_t n = strlen(text);
     if (n > 0x400)
         n = 0x400;
-    cmd[0] = 0x74;
+    cmd[0] = greeneye::uicmd::kSendChat;
     memcpy(cmd + 2, text, n);
     *reinterpret_cast<uint16_t*>(cmd + 0x402) = static_cast<uint16_t>(n);
     g_originalDispatch(g_client, cmd);
@@ -1924,7 +1968,7 @@ bool SendHiddenLine(const char* text, uint8_t type)
     size_t n = strlen(text);
     if (n > 0x400)
         n = 0x400;
-    cmd[0] = 0x74;
+    cmd[0] = greeneye::uicmd::kSendChat;
     cmd[1] = type;
     memcpy(cmd + 2, text, n);
     *reinterpret_cast<uint16_t*>(cmd + 0x402) = static_cast<uint16_t>(n);

@@ -26,6 +26,7 @@
 #include "keep.h"
 #include "lang.h"
 #include "log.h"
+#include "place.h"
 #include "scan.h"
 #include "voiceline.h"
 
@@ -41,7 +42,7 @@ DrawRealFn g_originalDrawReal = nullptr;
 NineSliceFn g_nineSlice = nullptr;
 void** g_root = nullptr;
 
-constexpr size_t kAssetGlowBoxSmall = 0xd3d0 + 0x140;
+constexpr size_t kAssetGlowBoxSmall = 0xd98c + 0x140; // 0xd3d0 + 0x140 before the 2026-12-01 patch
 constexpr uint32_t kKeepColour = 0xFFA5CA5D; // teal (0xAABBGGRR), apart from Find's gold
 constexpr int kMaxSlots = 256;
 constexpr uint32_t kMaxExact = 5000;  // larger kept amounts skip the exact-sum search
@@ -1302,13 +1303,27 @@ void Tick()
     const greeneye::input::Binding binding = g_binding.Get();
     if (binding.Unbound() || !g_originalSlot)
         return;
+    // The key acts where its hint shows (hints::KeepScreen), with nothing being typed (a chest's name,
+    // the chat): place.h. A press only counts when it begins there, so a key or button held while a
+    // screen opens does not mark the slot it lands on.
+    const bool here = place::KeepKeys();
+    // Bit 0 of GetAsyncKeyState: pressed since the last call, so a tap between two ticks still
+    // counts. Every call clears it, KeyDown's too: read it first. Only a tap that began with the
+    // key up counts (a key held over a tick sets it with each repeat). Typed into a text box, it is
+    // read and dropped.
+    bool tapped = false;
+    for (int i = 0; i < binding.keyCount; ++i) {
+        const greeneye::input::KeyChord& key = binding.keys[i];
+        if (key.vk && (GetAsyncKeyState(key.vk) & 1) && !key.shift && !key.ctrl && !key.alt)
+            tapped = true;
+    }
     auto held = [](int vk) { return greeneye::input::KeyDown(vk); };
     bool down = greeneye::input::KeysHeld(binding, held);
     // On a controller the mark goes on the slot it has selected, not the one under the mouse.
     static bool s_padWasDown = false;
-    const bool padDown = binding.padCount && !g_lastFrame.empty() && greeneye::input::GameHasFocus() &&
+    const bool padDown = binding.padCount && greeneye::input::GameHasFocus() &&
                          greeneye::input::PadHeld(binding, greeneye::input::ReadPad());
-    const bool padPressed = padDown && !s_padWasDown;
+    const bool padPressed = here && padDown && !s_padWasDown && !g_lastFrame.empty();
     s_padWasDown = padDown;
     if (padPressed) {
         for (const SlotSeen& s : g_lastFrame) {
@@ -1322,14 +1337,7 @@ void Tick()
             break;
         }
     }
-    // Bit 0: pressed since the last call, so a tap between two ticks still counts.
-    bool tapped = false;
-    for (int i = 0; i < binding.keyCount; ++i) {
-        const greeneye::input::KeyChord& key = binding.keys[i];
-        if (key.vk && (GetAsyncKeyState(key.vk) & 1) && !key.shift && !key.ctrl && !key.alt)
-            tapped = true;
-    }
-    bool pressed = (down && !g_keyDown) || (!down && tapped);
+    bool pressed = here && ((down && !g_keyDown) || (!down && tapped && !g_keyDown));
     g_keyDown = down;
     if (!pressed)
         return;

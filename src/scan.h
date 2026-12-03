@@ -46,6 +46,15 @@ void* RedirectCall(uint8_t* call, void* detour);
 // The start of the function whose code includes code (any of its chunks), or null.
 uint8_t* FunctionStart(const uint8_t* code);
 
+// The start of the function holding the unique match of anchor, from the exe's function table.
+// Anchor on code past the prologue: a patch that reshuffles a prologue (saved registers, frame
+// size) then still finds the function, as the 2026-12-01 patch did to many of them.
+inline uint8_t* FindFunction(const char* anchor)
+{
+    uint8_t* at = FindUnique(anchor);
+    return at ? FunctionStart(at) : nullptr;
+}
+
 // Every "call rel32" in the game's .text that calls target (as the code was before any of the
 // loader's hooks). Returns how many were written.
 int CallsTo(const uint8_t* target, uint8_t** out, int max);

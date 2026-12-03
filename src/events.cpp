@@ -15,9 +15,9 @@ namespace {
 using AllocEventFn = void* (*)(void* queue, uint32_t typeHash, uint32_t size, uint16_t flags);
 AllocEventFn g_allocEvent = nullptr;
 
-constexpr size_t kClientWorld = 0x47d4e0;
-constexpr size_t kClientEventHeader = 0x47d4c8;
-constexpr size_t kClientPlayer = 0x466b44;
+constexpr size_t kClientWorld = 0x480af0; // 0x47d4e0 before the 2026-12-01 patch
+constexpr size_t kClientEventHeader = 0x480ad8; // 0x47d4c8 before the 2026-12-01 patch
+constexpr size_t kClientPlayer = 0x46a154; // 0x466b44 before the 2026-12-01 patch
 constexpr size_t kWorldEventQueue = 0x15d18b0; // 0x1ccfcb0 before the 2026-11-02 patch
 
 constexpr uint32_t kAcceptOfferedInteraction = 0x82e404b2; // keen::ecs::AcceptOfferedInteractionEvent

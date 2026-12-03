@@ -8,6 +8,17 @@
 #include <string>
 #include "../src/scan.h"
 
+// scan.cpp logs when it chains onto another mod's hook (merged PR #2); this tool links scan.cpp alone, so its log
+// lines go to the console.
+void Log(const char* fmt, ...)
+{
+    va_list args;
+    va_start(args, fmt);
+    vprintf(fmt, args);
+    va_end(args);
+    printf("\n");
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2) {
@@ -23,7 +34,7 @@ int main(int argc, char** argv)
     auto base = reinterpret_cast<uint8_t*>(reinterpret_cast<ULONG_PTR>(m) & ~ULONG_PTR(3));
 
     std::string src;
-    for (const char* file : {"src/client.cpp", "src/inventory.cpp", "src/chat.cpp"}) {
+    for (const char* file : {"src/client.cpp", "src/inventory.cpp", "src/chat.cpp", "src/place.cpp"}) {
         std::ifstream f(file);
         std::stringstream ss;
         ss << f.rdbuf();
