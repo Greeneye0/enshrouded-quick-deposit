@@ -591,6 +591,31 @@ bool Ready(uint32_t playerId, uint32_t probeChest)
     return false;
 }
 
+// Adds the pages linked by the InventorySetup of `from` (a page, or a worn item) that `out`
+// does not list yet.
+static void FollowSetup(uint32_t from, Owner& out)
+{
+    auto* sub = static_cast<uint8_t*>(Component(g_registry, g_typeSetup, from));
+    if (!sub)
+        return;
+    uint32_t subLinks[kMaxPages] = {};
+    uint8_t subKinds[kMaxPages] = {};
+    __try {
+        memcpy(subLinks, sub, sizeof(subLinks));
+        memcpy(subKinds, sub + 64, sizeof(subKinds));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return;
+    }
+    for (int i = 0; i < kMaxPages && out.pageCount <= kMaxPages; ++i) {
+        uint32_t id = subLinks[i];
+        bool known = !id;
+        for (int q = 0; q < out.pageCount && !known; ++q)
+            known = out.pages[q].entity == id;
+        if (!known && ReadPage(id, static_cast<PageKind>(subKinds[i]), out.pages[out.pageCount]))
+            ++out.pageCount;
+    }
+}
+
 bool ReadOwner(uint32_t entity, Owner& out)
 {
     out.entity = entity;
@@ -620,30 +645,18 @@ bool ReadOwner(uint32_t entity, Owner& out)
     for (int i = 0; i < kMaxPages; ++i)
         if (links[i] && links[i] != entity && ReadPage(links[i], static_cast<PageKind>(kinds[i]), out.pages[out.pageCount]))
             ++out.pageCount;
+    // A backpack put on during the session is linked as the worn item itself: no Inventory of
+    // its own, but an InventorySetup listing the backpack's rows. Without this, those rows are
+    // never deposited until the game is restarted (the link is then a real page).
+    // (Found and fixed by Nicoslife.)
+    for (int i = 0; i < kMaxPages; ++i)
+        if (links[i] && links[i] != entity && !Component(g_registry, g_typeInventory, links[i]))
+            FollowSetup(links[i], out);
     // A linked page can have a setup of its own: the backpack you wear adds its extra rows that
     // way (a player with 6 backpack rows lists only 4 directly). Follow those links too, each
     // page once.
-    for (int p = 1; p < out.pageCount && out.pageCount <= kMaxPages; ++p) {
-        auto* sub = static_cast<uint8_t*>(Component(g_registry, g_typeSetup, out.pages[p].entity));
-        if (!sub)
-            continue;
-        uint32_t subLinks[kMaxPages] = {};
-        uint8_t subKinds[kMaxPages] = {};
-        __try {
-            memcpy(subLinks, sub, sizeof(subLinks));
-            memcpy(subKinds, sub + 64, sizeof(subKinds));
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            continue;
-        }
-        for (int i = 0; i < kMaxPages && out.pageCount <= kMaxPages; ++i) {
-            uint32_t id = subLinks[i];
-            bool known = !id;
-            for (int q = 0; q < out.pageCount && !known; ++q)
-                known = out.pages[q].entity == id;
-            if (!known && ReadPage(id, static_cast<PageKind>(subKinds[i]), out.pages[out.pageCount]))
-                ++out.pageCount;
-        }
-    }
+    for (int p = 1; p < out.pageCount && out.pageCount <= kMaxPages; ++p)
+        FollowSetup(out.pages[p].entity, out);
     return out.pageCount > 0;
 }
 
