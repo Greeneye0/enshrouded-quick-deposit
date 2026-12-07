@@ -20,6 +20,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstring>
+#include "layout_table.h"
 #include "../../common/greeneye.h"
 #include "../../common/game_hints.h"
 #include "hints.h"
@@ -47,7 +48,7 @@ void** g_root = nullptr;
 constexpr size_t kMaxEntry = 0x80;
 size_t kEntry = 0x50;
 constexpr int kMaxEntries = 16;
-constexpr size_t kUiBindings = 0x10 + 0xf57c; // 0xf26c before the 2026-12-01 patch
+const uint64_t& kUiBindings = qd_layout::Q.uiBindings; // UI state + 0x10 + this (layout_table.cpp; 0xf26c up to 11-04)
 constexpr size_t kBinding = 0xc4;
 constexpr uint16_t kHidG = 0x0a;
 
@@ -112,7 +113,7 @@ uint8_t* Ui()
 uint8_t* Binding(uint8_t action)
 {
     uint8_t* ui = Ui();
-    return ui ? ui + kUiBindings + action * kBinding : nullptr;
+    return ui && kUiBindings ? ui + 0x10 + kUiBindings + action * kBinding : nullptr;
 }
 
 // The game's "Sort Inventory" entry: an entry shown with the action bound to G alone.
@@ -288,24 +289,17 @@ bool Init(bool depositHint)
 {
     g_depositHint = depositHint;
     greeneye::hints::Init(greeneye::Host());
-    // The entry size, from doActionHints' loop: inc rsi; add r14, size; cmp rsi, [r12+8].
-    if (const uint8_t* step = FindUnique("48 FF C6 49 83 C6 ?? 49 3B 74 24 08"); step && step[6] >= 0x40 &&
-                                                                                step[6] <= kMaxEntry && step[6] % 8 == 0)
-        kEntry = step[6];
-    else {
-        Log("hints: the entry size was not found - no key hints");
+    // The entry size (from doActionHints' loop), doActionHints, doActionHint, G and the bindings: the layout table's
+    // "hints" feature (layout_table.cpp).
+    using qd_layout::Q;
+    if (!Q.hints || Q.hintEntrySize > kMaxEntry) {
+        Log("hints: off in this game version (see the layout lines above) - no key hints");
         return false;
     }
-    // doActionHints: mov [rsp+20h], rbx; push rbp, rsi, rdi, r12, r13 (12 bytes)
-    auto* bar = FindUnique("48 89 5C 24 20 55 56 57 41 54 41 55 48 8D 6C 24 C9 48 81 EC B0 00 00 00");
-    // doActionHint by the code after its prologue (sub rsp; test byte [rcx+1Ah], 4). Since the
-    // 2026-12-01 patch: push rbp, rbx, rsi, rdi; lea rbp, [rsp-1F8h] (13 bytes; it was 15 before).
-    auto* one = FindFunction("48 81 EC ?? ?? 00 00 F6 41 1A 04");
-    g_root = reinterpret_cast<void**>(ResolveRipConsensus("48 8B 05 ?? ?? ?? ?? 48 8B 88 D0 00 00 00", 3, 7));
-    if (!bar || !one || !g_root) {
-        Log("hints: signatures not found (%p %p %p) - no key hints", bar, one, reinterpret_cast<void*>(g_root));
-        return false;
-    }
+    kEntry = static_cast<size_t>(Q.hintEntrySize);
+    uint8_t* bar = Q.hintBar;
+    uint8_t* one = Q.hintEntry;
+    g_root = Q.g;
     g_originalHint = static_cast<HintFn>(InstallHook(one, reinterpret_cast<void*>(&HintHook), 13));
     g_originalHints = static_cast<HintsFn>(InstallHook(bar, reinterpret_cast<void*>(&HintsHook), 12));
     if (!g_originalHint) {

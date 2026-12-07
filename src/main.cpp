@@ -15,6 +15,8 @@
 #include "keep.h"
 #include "log.h"
 #include "place.h"
+#include "layout_table.h"
+#include "scan.h"
 #include "../../common/greeneye.h"
 #ifdef QD_BRIDGE
 #include "../dev/bridge.h"
@@ -69,6 +71,34 @@ static void StopHotkey()
     }
 }
 
+// Every game value Quick Deposit uses, found in this build (layout_table.cpp): through the Greeneye Loader's find and
+// read (the game's code as it was before any hook), or straight from memory standalone. A feature whose values are
+// missing is off; the rest runs.
+static layout::Source LayoutSource()
+{
+    auto log = [](const char* line) { Log("%s", line); };
+    if (const GreeneyeHost* host = greeneye::Host())
+        return layout::GameSource(host, log);
+    layout::Source s;
+    s.base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
+    auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(s.base);
+    s.size = reinterpret_cast<IMAGE_NT_HEADERS64*>(s.base + dos->e_lfanew)->OptionalHeader.SizeOfImage;
+    s.find = [](const char* pattern) { return FindUnique(pattern); };
+    s.read = [](const void* p, void* out, size_t n) { memcpy(out, p, n); };
+    s.log = log;
+    return s;
+}
+
+static void ResolveLayout(bool server)
+{
+    layout::Table table(LayoutSource(), "Quick Deposit");
+    if (server)
+        qd_layout::ResolveServer(table);
+    else
+        qd_layout::ResolveClient(table);
+    table.Report();
+}
+
 // Settings, hooks, bridge and hotkey.
 static void StartMod()
 {
@@ -77,6 +107,7 @@ static void StartMod()
         Log("disabled in quick-deposit.ini");
         return;
     }
+    ResolveLayout(false);
     if (!client::Init()) {
         Log("inactive: this game version is not supported");
         return;
@@ -135,6 +166,7 @@ static bool StartServer(const GreeneyeHost* host)
         return false;
     LogInit(greeneye::HostHasHooks(host) && host->generation > 1);
     Log("Quick Deposit " QD_VERSION " server companion loaded");
+    ResolveLayout(true);
     bool ok = chat::Init() && host::Init();
     Log(ok ? "server: Quick Stack Stations leave the items players keep" : "server: inactive (see above)");
     return ok;

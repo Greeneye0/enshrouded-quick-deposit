@@ -40,7 +40,7 @@
 #include "character.h"
 #include "chat.h"
 #include "../../common/greeneye.h"
-#include "../../common/ui_commands.h"
+#include "layout_table.h"
 #include "client.h"
 #include "inventory.h"
 #include "glow.h"
@@ -70,14 +70,16 @@ Config g_pending;
 Config g_cfg;
 bool g_broken = false;
 
-constexpr size_t kAppUi = 0x358e0; // 0x352a0 before the 2026-12-01 patch
-constexpr size_t kUiClient = 0x1b8;
-constexpr size_t kClientWorld = 0x480af0; // 0x47d4e0 before the 2026-12-01 patch
-constexpr size_t kClientPlayer = 0x46a154; // 0x466b44 before the 2026-12-01 patch
-size_t g_textChatAllowed = 0; // client flag: the server allows text chat (0: not found)
-constexpr size_t kWorldPlayerPos = 0x2c68; // 0x2c18 before the 2026-12-01 patch (Find reads it from code: WorldPlayerPos)
-constexpr size_t kWorldPermissions = 0x2cb8; // 0x2c68 before the 2026-12-01 patch
-constexpr size_t kWorldBases = 0x3f18; // 0x3ec8 before the 2026-12-01 patch
+// The game's values come from the layout table (layout_table.cpp), found in the running build.
+using qd_layout::Q;
+const uint64_t& kAppUi = Q.appUi;
+const uint64_t& kUiClient = Q.uiGameClient;
+const uint64_t& kClientWorld = Q.clientWorld;
+const uint64_t& kClientPlayer = Q.clientPlayer;
+const uint64_t& g_textChatAllowed = Q.chatAllowed; // client flag: the server allows text chat (0: not found)
+const uint64_t& kWorldPlayerPos = Q.worldPlayerPos;
+const uint64_t& kWorldPermissions = Q.worldPermissions;
+const uint64_t& kWorldBases = Q.worldBases;
 
 constexpr size_t kRegPermissions = 0x10;
 constexpr size_t kRegBaseCount = 0x24;
@@ -89,7 +91,8 @@ constexpr size_t kBaseMin = 0xF0;
 constexpr size_t kBaseMax = 0x100;
 
 constexpr size_t kCmdSize = 0x28;
-constexpr uint8_t kCmdTransfer = greeneye::uicmd::kTransfer; // 0x2c before the 2026-12-01 patch
+const uint8_t& kCmdTransfer = Q.cmdTransfer; // from UiDispatch's own cases (0x2c up to 11-04, 0x30 since 12-01)
+// the command's fields below are the ones the dispatcher's transfer case is told by (layout_table.cpp)
 constexpr size_t kCmdFlagIndex = 0x04;
 constexpr size_t kCmdFlagOn = 0x08;
 constexpr size_t kCmdTarget = 0x0c;
@@ -1670,7 +1673,7 @@ void SafeTick(void* app)
 // G in the inventory is "Sort Inventory" (UI command 0x2d, which becomes a
 // SortInventoryEvent). Two of them within doubleSortMs start a deposit; both still sort, so G
 // keeps working as usual. Sorting only exists while an inventory is open.
-constexpr uint8_t kCmdSortInventory = greeneye::uicmd::kSortInventory; // 0x2d before the 2026-12-01 patch
+const uint8_t& kCmdSortInventory = Q.cmdSort; // from UiDispatch's own cases (0x2d up to 11-04, 0x31 since 12-01; 0: off)
 constexpr size_t kCmdSortOwner = 0x04; // u32: the entity whose inventory it sorts (you: your player id)
 Config g_baseCfg;
 ULONGLONG g_lastSort = 0;
@@ -1705,7 +1708,7 @@ void UiDispatchHook(void* cl, uint8_t* cmd)
 #endif
     // Only sorts of your own inventory count: a chest's sort (T, or its sort button) is the same
     // command with the chest at +4, and two of those started deposits too.
-    if (cmd && cmd[0] == kCmdSortInventory) {
+    if (cmd && kCmdSortInventory && cmd[0] == kCmdSortInventory) {
         const uint32_t sorted = At<uint32_t>(cmd, kCmdSortOwner);
         const uint32_t me = LocalPlayerId();
         ULONGLONG now = GetTickCount64();
@@ -1759,40 +1762,20 @@ void UiCommandLoopHook(void* app)
     g_originalLoop(app);
 }
 
-template <class T> bool Find(T& out, const char* name, const char* pattern)
-{
-    out = reinterpret_cast<T>(FindUnique(pattern));
-    if (!out)
-        Log("signature not found: %s", name);
-    return out != nullptr;
-}
 
 } // namespace
 
 bool Init()
 {
-    uint8_t* loop;
-    uint8_t* dispatch;
-    bool ok = true;
-    // UiCommandLoop by the code after its prologue; its first 13 bytes are 8 whole pushes in both
-    // the 11-04 and the 2026-12-01 build (that patch reordered them and added a frame pointer).
-    loop = FindFunction("48 81 EC ?? ?? 00 00 48 8D 81 ?? ?? 03 00 48 8B F9 48 8B C8");
-    if (!loop)
-        Log("signature not found: UiCommandLoop");
-    ok &= loop != nullptr;
-    ok &= Find(dispatch, "UiDispatch", "4C 8B DC 55 56 57 49 8D AB ?? ?? FF FF 48 81 EC ?? ?? 00 00 0F B6 02 48 8B F2 FF");
-    if (!ok)
-        return false;
-    // Quick Deposit moves items with the game's UI commands: only with the command table they are numbered for.
-    if (!greeneye::uicmd::TableMatches(dispatch, [](const void* p, void* out, size_t n) {
-            if (const GreeneyeHost* host = greeneye::Host())
-                host->read(p, out, n);
-            else
-                memcpy(out, p, n);
-        })) {
-        Log("inactive: the game's UI commands are numbered differently in this game version");
+    // The command loop, the dispatcher, the transfer command and the client's fields: the layout table's "deposit"
+    // feature (layout_table.cpp). Quick Deposit moves items with the game's UI commands, numbered from the dispatcher's
+    // own cases, so a renumbering can't send a different command.
+    if (!Q.deposit) {
+        Log("inactive: deposits are off in this game version (see the layout lines above)");
         return false;
     }
+    uint8_t* loop = Q.loop;
+    uint8_t* dispatch = Q.dispatch;
     if (!inv::Init())
         Log("inventory reading unavailable - only Deposit Stacks will run");
     if (!chat::Init())
@@ -1802,12 +1785,6 @@ bool Init()
     if (!g_originalLoop || !g_originalDispatch) {
         Log("hook install failed");
         return false;
-    }
-    // In the chat command (0x74): cmp byte [rdi + allowed], 0; jne; cmp byte [rdx + 1], 4
-    if (uint8_t* check = FindUnique("80 BF ?? ?? ?? ?? 00 75 ?? 80 7A 01 04")) {
-        int32_t offset;
-        memcpy(&offset, check + 2, 4);
-        g_textChatAllowed = offset > 0 && offset < 0x800000 ? static_cast<size_t>(offset) : 0;
     }
     if (!g_textChatAllowed)
         Log("chat permission check not found: on servers with text chat off, the host's Quick Deposit is not reached");
@@ -1943,14 +1920,14 @@ bool SendFlameUpgrade(uint32_t progressEntity, uint32_t recipe)
 
 bool SendChatLine(const char* text)
 {
-    if (!g_client || !g_originalDispatch)
+    if (!g_client || !g_originalDispatch || !Q.cmdSendChat)
         return false;
     alignas(8) static uint8_t cmd[0x410];
     memset(cmd, 0, sizeof(cmd));
     size_t n = strlen(text);
     if (n > 0x400)
         n = 0x400;
-    cmd[0] = greeneye::uicmd::kSendChat;
+    cmd[0] = Q.cmdSendChat;
     memcpy(cmd + 2, text, n);
     *reinterpret_cast<uint16_t*>(cmd + 0x402) = static_cast<uint16_t>(n);
     g_originalDispatch(g_client, cmd);
@@ -1961,14 +1938,14 @@ bool SendChatLine(const char* text)
 
 bool SendHiddenLine(const char* text, uint8_t type)
 {
-    if (!g_client || !g_originalDispatch)
+    if (!g_client || !g_originalDispatch || !Q.cmdSendChat)
         return false;
     alignas(8) static uint8_t cmd[0x410];
     memset(cmd, 0, sizeof(cmd));
     size_t n = strlen(text);
     if (n > 0x400)
         n = 0x400;
-    cmd[0] = greeneye::uicmd::kSendChat;
+    cmd[0] = Q.cmdSendChat;
     cmd[1] = type;
     memcpy(cmd + 2, text, n);
     *reinterpret_cast<uint16_t*>(cmd + 0x402) = static_cast<uint16_t>(n);

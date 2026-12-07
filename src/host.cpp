@@ -25,6 +25,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+#include "layout_table.h"
 #include "../../common/greeneye.h"
 #include "client.h"
 #include "host.h"
@@ -457,26 +458,20 @@ void* AreaDepositHook(void* result, void* ctx, uint32_t player, uint32_t station
 // Optional: without it deposits go chest by chest.
 void InitWholeBase()
 {
-    // mov byte [rbp+7404h], r13b; call Collect; mov rdi, [rbp+100h]
-    uint8_t* collect = FindUnique("44 88 AD 04 74 00 00 E8 ?? ?? ?? ?? 48 8B BD 00 01 00 00");
-    // lea rcx, [rsp+30h]; call AreaDeposit; lea rcx, [rbp+1B0h]; cmp [rsp+30h], r13b
-    uint8_t* call = FindUnique("48 8D 4C 24 30 E8 ?? ?? ?? ?? 48 8D 8D B0 01 00 00 44 38 6C 24 30");
-    uint8_t* area = call ? CallTarget(call + 5) : nullptr;
-    // mov edx, ebx; mov rcx, r15; call Entity; test rax, rax; jz ...; mov r8, [rbp+78h]
-    uint8_t* prop = FindUnique("8B D3 49 8B CF E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 4C 8B 45");
-    if (!collect || !area || !prop) {
-        Log("host: whole-base deposits unavailable (%p %p %p)", collect, area, prop);
+    // The collect call, AreaDeposit and its calls, the prop lookup call: the layout table's "wholeBase" feature
+    // (layout_table.cpp; it checks AreaDeposit's and the prop lookup's entity calls go to the same function).
+    using qd_layout::Q;
+    if (!Q.wholeBase) {
+        Log("host: whole-base deposits unavailable in this game version (see the layout lines above)");
         return;
     }
-    g_current = reinterpret_cast<CurrentFn>(CallTarget(prop + 0x66));
-    g_entity = reinterpret_cast<EntityFn>(CallTarget(area + 0x3f));
-    g_flag = reinterpret_cast<FlagFn>(CallTarget(area + 0x48f));
-    g_component = reinterpret_cast<ComponentFn>(CallTarget(area + 0x4ab));
-    if (!g_entity || CallTarget(area + 0x477) != reinterpret_cast<uint8_t*>(g_entity) || !g_flag || !g_component ||
-        CallTarget(prop + 5) != reinterpret_cast<uint8_t*>(g_entity) || !g_current) {
-        Log("host: AreaDeposit's calls not where expected - whole-base deposits unavailable");
-        return;
-    }
+    uint8_t* collect = Q.collect;
+    uint8_t* call = Q.areaCall;
+    uint8_t* prop = Q.prop;
+    g_current = reinterpret_cast<CurrentFn>(Q.current);
+    g_entity = reinterpret_cast<EntityFn>(Q.entity);
+    g_flag = reinterpret_cast<FlagFn>(Q.flag);
+    g_component = reinterpret_cast<ComponentFn>(Q.component);
     memcpy(g_event, &kAreaDepositEvent, 4);
     const int32_t offset = 4;
     memcpy(g_event + 4, &offset, 4);
@@ -547,10 +542,9 @@ void* AcceptAllocHook(void* queue, uint32_t target, uint32_t size, uint16_t flag
 // Optional: without it, stations where another game hosts deposit the game's way.
 void InitRemoteStations()
 {
-    // movzx r9d, bx; mov edx, 82E404B2h; mov r8d, 18h; mov rcx, rax; call AllocEvent;
-    // mov rbx, rax; test rax, rax; jz short ...; lea rdx, [rbp+77h]
-    uint8_t* site = FindUnique("44 0F B7 CB BA B2 04 E4 82 41 B8 18 00 00 00 48 8B C8 E8 ?? ?? ?? ?? "
-                               "48 8B D8 48 85 C0 74 ?? 48 8D 55 77");
+    // movzx r9d, bx; mov edx, 82E404B2h; mov r8d, 18h; mov rcx, rax; call AllocEvent; mov rbx, rax; test rax, rax;
+    // jz short ...; lea rdx, [rbp+77h]: the layout table's "stations" feature (layout_table.cpp)
+    uint8_t* site = qd_layout::Q.stations ? qd_layout::Q.stationSite : nullptr;
     if (!site) {
         Log("stations: interaction code not found - stations where another game hosts deposit the game's way");
         return;
@@ -611,23 +605,17 @@ void CancelWholeBase()
 
 bool Init()
 {
-    // PerChest: mov [rsp+18h], rbx; mov [rsp+8], rcx; push rbp; push rsi (12 bytes)
-    uint8_t* perChest = FindUnique("48 89 5C 24 18 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 20 FE FF FF "
-                                   "48 81 EC E0 02 00 00 48 8B 72 18");
-    uint8_t* receive = FindUnique("40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 D8 F6 FF FF 48 81 EC 28 0A 00 00 4C 8B E9");
-    if (!receive)
-        receive = FindUnique("40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 98 F9 FF FF 48 81 EC 68 07 00 00 4C 8B F9");
-    if (!perChest || !receive) {
-        Log("host: signatures not found (%p %p) - Quick Stack Stations take kept items", perChest, receive);
+    // PerChest, Receive and PerChest's calls: the layout table's "host" feature (layout_table.cpp).
+    using qd_layout::Q;
+    if (!Q.host) {
+        Log("host: off in this game version (see the layout lines above) - Quick Stack Stations take kept items");
         return false;
     }
-    g_world = reinterpret_cast<WorldFn>(CallTarget(perChest + 0x3a));
-    g_lookup = reinterpret_cast<LookupFn>(CallTarget(perChest + 0x4d));
-    g_pageList = reinterpret_cast<PageListFn>(CallTarget(perChest + 0xcf));
-    if (!g_world || !g_lookup || !g_pageList) {
-        Log("host: PerChest's calls not where expected - Quick Stack Stations take kept items");
-        return false;
-    }
+    uint8_t* perChest = Q.perChest;
+    uint8_t* receive = Q.receive;
+    g_world = reinterpret_cast<WorldFn>(Q.hostWorld);
+    g_lookup = reinterpret_cast<LookupFn>(Q.hostLookup);
+    g_pageList = reinterpret_cast<PageListFn>(Q.hostPageList);
     g_originalPerChest = static_cast<PerChestFn>(InstallHook(perChest, reinterpret_cast<void*>(&PerChestHook), 12));
     g_originalReceive = static_cast<ReceiveFn>(InstallHook(receive, reinterpret_cast<void*>(&ReceiveHook), 13));
     if (!g_originalPerChest || !g_originalReceive) {

@@ -5,6 +5,7 @@
 #include <mutex>
 #include <cstdio>
 #include <cstring>
+#include "layout_table.h"
 #include "chat.h"
 #include "../../common/greeneye.h"
 #include "arealoot.h"
@@ -20,7 +21,7 @@ using ChatAppendFn = uint8_t* (*)(uint8_t* result, void* store, uint8_t type, ui
 
 ChatAppendFn g_originalAppend = nullptr;
 std::atomic<void*> g_client{nullptr};
-constexpr size_t kClientChat = 0xf8;
+const uint64_t& kClientChat = qd_layout::Q.clientChat; // the game client's chat store (layout_table.cpp; 0: unknown)
 constexpr uint8_t kTypePlayerText = 0; // measured: a typed message arrives as type 0
 
 constexpr uint8_t kTypeHidden = 255;  // mods' protocol lines, drawn by no chat window
@@ -69,7 +70,7 @@ std::deque<std::string> g_recent;
 void Remember(void* store, uint8_t type, const uint64_t* text, uint64_t d)
 {
     void* cl = g_client.load(std::memory_order_relaxed);
-    bool mine = cl && store == *reinterpret_cast<void**>(static_cast<uint8_t*>(cl) + kClientChat);
+    bool mine = cl && kClientChat && store == *reinterpret_cast<void**>(static_cast<uint8_t*>(cl) + kClientChat);
     std::string body = text && text[0] ? std::string(reinterpret_cast<const char*>(text[0]), text[1] < 600 ? text[1] : 600) : "";
     char head[80];
     sprintf_s(head, "%s type=%u sender=%llX: ", mine ? "mine" : "host", type, static_cast<unsigned long long>(d));
@@ -99,7 +100,7 @@ bool ChatAppendOwn(uint8_t* result, void* store, uint8_t type, uint64_t* text, u
         void* cl = g_client.load(std::memory_order_relaxed);
         bool clientLog = false;
         __try {
-            clientLog = cl && store == *reinterpret_cast<void**>(static_cast<uint8_t*>(cl) + kClientChat);
+            clientLog = cl && kClientChat && store == *reinterpret_cast<void**>(static_cast<uint8_t*>(cl) + kClientChat);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
         }
         if (!clientLog && SafeHostCommand(result, store, type, text, a, b, c, d, time))
@@ -108,7 +109,7 @@ bool ChatAppendOwn(uint8_t* result, void* store, uint8_t type, uint64_t* text, u
 #endif
     __try {
         void* cl = g_client.load(std::memory_order_relaxed);
-        bool mine = cl && store == *reinterpret_cast<void**>(static_cast<uint8_t*>(cl) + kClientChat);
+        bool mine = cl && kClientChat && store == *reinterpret_cast<void**>(static_cast<uint8_t*>(cl) + kClientChat);
         if (mine && time && (time[1] & 0xFF))
             g_lastTime = time[0];
         // System lines (type != 0) carry this client's own sender fields; typed lines may come
@@ -148,8 +149,8 @@ int ProtocolLine(void* store, uint8_t type, const uint64_t* text, uint32_t c, ui
     if (length < 3 || strncmp(line, "/qd", 3) != 0)
         return 0;
     void* cl = g_client.load(std::memory_order_relaxed);
-    if (cl && store == *reinterpret_cast<void**>(static_cast<uint8_t*>(cl) + kClientChat)) {
-        host::ClientLine(line, length, c, *reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(cl) + 0x46a154 /* 0x466b44 before 2026-12-01 */));
+    if (cl && kClientChat && store == *reinterpret_cast<void**>(static_cast<uint8_t*>(cl) + kClientChat)) {
+        host::ClientLine(line, length, c, (qd_layout::Q.clientPlayer ? *reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(cl) + qd_layout::Q.clientPlayer) : 0u));
         return 2;
     }
     return host::HostLine(line, length, d, answer, capacity);
@@ -204,7 +205,7 @@ bool Init()
 {
     // Its first 13 bytes are what Auto Loot's hook replaces; the 6 after them let FindUnique find
     // it behind that hook (common/jumppatch.h FindBehindHook) whichever mod loads first.
-    uint8_t* fn = FindUnique("40 55 56 41 54 41 55 41 57 48 83 EC 30 49 8B 41 08 33 ED");
+    uint8_t* fn = qd_layout::Q.chat ? FindUnique("40 55 56 41 54 41 55 41 57 48 83 EC 30 49 8B 41 08 33 ED") : nullptr;
     if (!fn) {
         Log("signature not found: ChatAppend");
         return false;
@@ -244,7 +245,7 @@ void Post(const char* text, Kind kind)
         (g_mode == Mode::Short && kind == Kind::Detail))
         return;
     void* cl = g_client.load();
-    if (!cl || !g_haveSender.load())
+    if (!cl || !kClientChat || !g_haveSender.load())
         return;
     __try {
         void* store = *reinterpret_cast<void**>(static_cast<uint8_t*>(cl) + kClientChat);

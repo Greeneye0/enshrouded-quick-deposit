@@ -19,6 +19,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "layout_table.h"
 #include "../../common/greeneye.h"
 #include "character.h"
 #include "chat.h"
@@ -42,7 +43,7 @@ DrawRealFn g_originalDrawReal = nullptr;
 NineSliceFn g_nineSlice = nullptr;
 void** g_root = nullptr;
 
-constexpr size_t kAssetGlowBoxSmall = 0xd98c + 0x140; // 0xd3d0 + 0x140 before the 2026-12-01 patch
+const uint64_t& kAssetGlowBoxSmall = qd_layout::Q.glowBoxSmall; // FbUiBundle primitives.glowBoxSmall (layout_table.cpp)
 constexpr uint32_t kKeepColour = 0xFFA5CA5D; // teal (0xAABBGGRR), apart from Find's gold
 constexpr int kMaxSlots = 256;
 constexpr uint32_t kMaxExact = 5000;  // larger kept amounts skip the exact-sum search
@@ -104,7 +105,7 @@ std::vector<SlotSeen> g_thisFrame, g_lastFrame;
 uint8_t* Assets()
 {
     void* g = g_root ? *g_root : nullptr;
-    return g ? *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(g) + 200) : nullptr;
+    return g && qd_layout::Q.bundle ? *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(g) + qd_layout::Q.bundle) : nullptr;
 }
 
 uint64_t Colour(uint32_t rgba, float alpha)
@@ -620,42 +621,21 @@ bool MarksSettled()
     return g_character.empty() || character::Confirmed();
 }
 
-template <class T> bool Find(T& out, const char* name, const char* pattern)
-{
-    out = reinterpret_cast<T>(FindUnique(pattern));
-    if (!out)
-        Log("keep marks: signature not found: %s", name);
-    return out != nullptr;
-}
-
 } // namespace
 
 bool Init()
 {
-    uint8_t* slot;
-    uint8_t* thunk;
-    bool ok = true;
-    // doItemSlot: mov rax, rsp; push rbp; push r15; lea rbp, [rax-228h] (13 bytes)
-    ok &= Find(slot, "doItemSlot", "48 8B C4 55 41 57 48 8D A8 D8 FD FF FF");
-    ok &= Find(thunk, "DrawImage", "4D 8B 09 45 8B 00 E9 ?? ?? ?? ?? CC");
-    ok &= Find(g_nineSlice, "DrawNineSlice", "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 20 57 48 83 EC 30 48 8B F2");
-    g_root = reinterpret_cast<void**>(ResolveRipConsensus("48 8B 05 ?? ?? ?? ?? 48 8B 88 D0 00 00 00", 3, 7));
-    if (!ok || !g_root) {
-        Log("keep marks: not drawn (game version?)");
+    // doItemSlot, DrawImage's real function, the nine-slice and the UI assets: the layout table's "keep" feature
+    // (layout_table.cpp; it checks DrawImageReal's first 12 bytes in the game's code as it was before any hook).
+    using qd_layout::Q;
+    if (!Q.keep) {
+        Log("keep marks: not drawn (off in this game version, see the layout lines above)");
         return false;
     }
-    uint8_t* real = thunk + 11 + *reinterpret_cast<int32_t*>(thunk + 7);
-    // DrawImageReal: mov rax, [rcx+8]; mov rcx, [rax+50h]; mov rcx, [rcx+18h] (12 bytes)
-    static const uint8_t kReal[] = {0x48, 0x8B, 0x41, 0x08, 0x48, 0x8B, 0x48, 0x50, 0x48, 0x8B, 0x49, 0x18};
-    uint8_t canonical[sizeof(kReal)];
-    if (const GreeneyeHost* host = greeneye::Host())
-        host->read(real, canonical, sizeof(canonical));
-    else
-        memcpy(canonical, real, sizeof(canonical));
-    if (memcmp(canonical, kReal, sizeof(kReal)) != 0 && !IsHookPatch(real)) {
-        Log("keep marks: DrawImageReal not recognised");
-        return false;
-    }
+    uint8_t* slot = Q.slot;
+    uint8_t* real = Q.drawReal;
+    g_nineSlice = reinterpret_cast<decltype(g_nineSlice)>(Q.nineSlice);
+    g_root = Q.g;
     g_originalDrawReal = static_cast<DrawRealFn>(InstallHook(real, reinterpret_cast<void*>(&DrawRealHook), 12));
     g_originalSlot = static_cast<SlotFn>(InstallHook(slot, reinterpret_cast<void*>(&SlotHook), 13));
     if (!g_originalDrawReal || !g_originalSlot) {

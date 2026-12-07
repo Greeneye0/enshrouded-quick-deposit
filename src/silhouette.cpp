@@ -16,6 +16,7 @@
 #include <fstream>
 #include <map>
 #include <string>
+#include "layout_table.h"
 #include "../../common/greeneye.h"
 #include "glow.h"
 #include "log.h"
@@ -49,8 +50,11 @@ bool CaptureProjection(ProjectionFrame& frame)
     auto* window = *reinterpret_cast<uint8_t**>(root + 0x10);
     if (!window)
         return false;
-    memcpy(frame.view, client + 0x1d20, sizeof(frame.view));
-    memcpy(frame.projection, client + 0x1d60, sizeof(frame.projection));
+    const uint64_t view = qd_layout::Q.clientView; // the view matrix, its projection 0x40 after it (layout_table.cpp)
+    if (!view)
+        return false;
+    memcpy(frame.view, client + view, sizeof(frame.view));
+    memcpy(frame.projection, client + view + 0x40, sizeof(frame.projection));
     memcpy(frame.viewport, window + 0x18, sizeof(frame.viewport));
     return frame.viewport[2] >= 1 && frame.viewport[3] >= 1;
 }
@@ -443,18 +447,18 @@ void SpatialHook(void* state, void* arg)
 bool Init()
 {
     // The HUD's spatial elements: mov [rsp+10h], rdx; push rbp, rdi, r14; lea rbp, [rsp-200h] (17 bytes)
-    uint8_t* spatial = FindUnique("48 89 54 24 10 55 57 41 56 48 8D AC 24 00 FE FF FF");
-    g_begin = reinterpret_cast<BeginWidgetFn>(FindUnique("40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B D9 45 33 C0"));
-    g_end = reinterpret_cast<EndWidgetFn>(FindUnique("48 89 5C 24 18 48 89 74 24 20 57 48 83 EC 60 80 79 20 00"));
-    uint8_t* thunk = FindUnique("4D 8B 09 45 8B 00 E9 ?? ?? ?? ?? CC");
-    ui::g_root = reinterpret_cast<void**>(ResolveRipConsensus("48 8B 05 ?? ?? ?? ?? 48 8B 88 D0 00 00 00", 3, 7));
-    if (!spatial || !g_begin || !g_end || !thunk || !ui::g_root) {
-        Log("silhouette: not found (%p %p %p %p %p) - chests do not show through walls", spatial, g_begin, g_end, thunk,
-            ui::g_root);
+    // The HUD's spatial elements, the widget calls, DrawImage's real function, G and the client's view: the layout
+    // table's "silhouette" feature (layout_table.cpp).
+    using qd_layout::Q;
+    if (!Q.silhouette) {
+        Log("silhouette: off in this game version (see the layout lines above) - chests do not show through walls");
         return false;
     }
-    // DrawImage's thunk jumps to the real one (Quick Deposit's keep marks hook it and call on).
-    g_drawReal = reinterpret_cast<DrawRealFn>(thunk + 11 + *reinterpret_cast<int32_t*>(thunk + 7));
+    uint8_t* spatial = Q.spatial;
+    g_begin = reinterpret_cast<BeginWidgetFn>(Q.begin);
+    g_end = reinterpret_cast<EndWidgetFn>(Q.end);
+    g_drawReal = reinterpret_cast<DrawRealFn>(Q.drawReal);
+    ui::g_root = Q.g;
     g_originalSpatial = static_cast<SpatialFn>(InstallHook(spatial, reinterpret_cast<void*>(&SpatialHook), 17));
     if (!g_originalSpatial) {
         Log("silhouette: hook install failed - chests do not show through walls");

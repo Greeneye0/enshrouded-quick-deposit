@@ -14,6 +14,7 @@
 #include <cwchar>
 #include <string>
 #include <vector>
+#include "layout_table.h"
 #include "../../common/greeneye.h"
 #include "character.h"
 #include "log.h"
@@ -57,35 +58,17 @@ void Confirm(const std::string& id, const char* how)
 
 void FindLoadBlock()
 {
-    // The client's save manager field, and the check that reads the load block.
-    uint8_t* use = FindUnique("83 B9 ?? ?? ?? ?? 02 48 8B D9 0F 85 ?? ?? ?? ?? 48 8B 91 ?? ?? ?? ?? 48 8D 8D ?? ?? ?? ?? E8");
-    // Where a finished load puts the save and the character's id.
-    uint8_t* fill = FindUnique("0F B7 86 ?? ?? ?? ?? 66 89 86 ?? ?? ?? ?? 8B 45 ?? 0F 11 86 ?? ?? ?? ??");
-    if (!use || !fill) {
+    // The client's save manager field and where a finished load puts the save and the character's id: the layout
+    // table's "character" feature (layout_table.cpp; it checks the fields against the load's own writes).
+    using qd_layout::Q;
+    if (!Q.character) {
         Log("character: save manager not found - the character is known once the game saves it");
         return;
     }
-    int32_t rel, busy, step, asked, loaded, id;
-    memcpy(&rel, use + 31, 4);
-    const uint8_t* check = use + 35 + rel;
-    // 8B 82 <busy> 3C 01 74 ?? 80 BA <step> 03
-    if (check[0] != 0x8B || check[1] != 0x82 || check[6] != 0x3C || check[10] != 0x80 || check[11] != 0xBA) {
-        Log("character: save manager check not recognised - the character is known once the game saves it");
-        return;
-    }
-    memcpy(&busy, check + 2, 4);
-    memcpy(&step, check + 12, 4);
-    memcpy(&asked, fill + 3, 4);
-    memcpy(&loaded, fill + 10, 4);
-    memcpy(&id, fill + 20, 4);
-    if (asked != busy + 4 || loaded != busy + 6 || step != busy + 8 || id != busy + 12) {
-        Log("character: save manager layout not recognised - the character is known once the game saves it");
-        return;
-    }
-    memcpy(&g_load.manager, use + 19, 4);
-    g_load.loaded = loaded;
-    g_load.step = step;
-    g_load.id = id;
+    g_load.manager = static_cast<int32_t>(Q.saveManager);
+    g_load.loaded = static_cast<int32_t>(Q.saveLoaded);
+    g_load.step = static_cast<int32_t>(Q.saveStep);
+    g_load.id = static_cast<int32_t>(Q.saveId);
     g_load.found = true;
 }
 

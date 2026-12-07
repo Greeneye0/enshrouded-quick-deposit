@@ -9,6 +9,7 @@
 #include <atomic>
 #include <map>
 #include <mutex>
+#include "layout_table.h"
 #include "../../common/greeneye.h"
 #include "log.h"
 #include "scan.h"
@@ -39,7 +40,7 @@ void* AllocHook(void* queue, uint32_t typeHash, uint32_t size, uint16_t flags)
 bool Init()
 {
     // AllocEvent: sub rsp, 28h; mov r11, rcx; cmp r8d, 100h (14 bytes)
-    auto* alloc = FindUnique("48 83 EC 28 4C 8B D9 41 81 F8 00 01 00 00");
+    uint8_t* alloc = qd_layout::Q.events ? qd_layout::Q.allocEvent : nullptr; // layout_table.cpp
     g_originalAlloc = alloc ? static_cast<AllocEventFn>(InstallHook(alloc, reinterpret_cast<void*>(&AllocHook), 14)) : nullptr;
     if (!g_originalAlloc)
         Log("events: AllocEvent hook unavailable");

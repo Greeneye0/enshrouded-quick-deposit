@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include "layout_table.h"
 #include "../../common/greeneye.h"
 #include "glow.h"
 #include "inventory.h"
@@ -359,23 +360,15 @@ float* Colour1(float* out, uint32_t colour)
 bool Init()
 {
     g_sceneRenderer = SceneRendererOffset();
-    auto next = FindUnique("40 57 48 83 EC 20 4C 8B 01 48 8B FA 8B 41 08 4C 8B C9 49 3B 80 ?? 08 00 00");
-    auto setter = FindUnique("48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 20 33 DB 4D 8B F0 48 8B FA "
-                             "48 8B F1 48 39 5A 08 76 46 66 66 0F 1F 84 00 00 00 00 00 48 8B 07 41 B0 01 48 8B CE 8B "
-                             "14 98 E8 ?? ?? ?? ?? 48 85 C0 74 1D 49 8B 0E 0F B6 14 0B 38 50 78");
-    auto instance = FindUnique("85 D2 74 29 48 8B 81 C8 01 00 00 44 8B C2 41 81 E0 FF FF FF 00 C1 EA 18");
-    // mov edx, [rbx + 60h]; call converter - group 6's palette entry, in both palette functions
-    auto palette0 = FindUnique("8B 53 60 E8 ?? ?? ?? ?? 0F 10 18 48 8D 4C 24 70");
-    auto palette1 = FindUnique("8B 53 60 E8 ?? ?? ?? ?? 0F 28 C6 48 8D 8D ?? ?? ?? ?? 0F 28 CE 0F 28 D6");
+    // The functions: the layout table's "glow" feature (layout_table.cpp; it checks both palette calls go to the same
+    // converter in the game's code as it was before any hook).
+    using qd_layout::Q;
+    uint8_t* next = Q.glow ? Q.next : nullptr;
+    uint8_t *setter = Q.setter, *instance = Q.instance, *palette0 = Q.palette0, *palette1 = Q.palette1;
     if (!next || !setter || !instance || !palette0 || !palette1 ||
         !DiscoverSystem("dynamic_render_model", g_systems[0]) || !DiscoverSystem("static_render_model", g_systems[1])) {
         Log("glow: not found (next %p, set %p, instance %p, palettes %p/%p) - deposited chests are not lit", next, setter,
             instance, palette0, palette1);
-        return false;
-    }
-    // Both call the same converter, as the code was before any hook (a reload's redirects differ).
-    if (CallTarget(palette0 + 3) != CallTarget(palette1 + 3)) {
-        Log("glow: the palette calls differ - deposited chests are not lit");
         return false;
     }
     g_set = reinterpret_cast<SetFn>(setter);

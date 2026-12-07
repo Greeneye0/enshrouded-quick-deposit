@@ -27,6 +27,7 @@
 #include <vector>
 #include <unordered_map>
 #include <string>
+#include "layout_table.h"
 #include "inventory.h"
 #include "log.h"
 #include "scan.h"
@@ -58,14 +59,15 @@ uint16_t g_typeHotbar = 0; // detected: player component with the hotbar page id
 constexpr size_t kHotbarPageA = 0xa0;
 constexpr size_t kHotbarPageB = 0xa4;
 
-constexpr size_t kItemCategory = 0xcc;
-constexpr size_t kItemWeaponType = 0xd0;
-constexpr size_t kItemAmmoType = 0xcd;
-constexpr size_t kItemMaxStack = 0x14;
-constexpr size_t kItemEquipType = 0xf4; // 16-byte reference, then the slot's number (measured: helmets,
-constexpr size_t kItemEquipSlot = 0x104; // gloves, legs, boots, chest pieces, rings, backpacks)
-constexpr size_t kItemDebugName = 0x820;
-constexpr size_t kItemName = 0x48; // 16-byte text key of the name the game shows
+// keen::ItemInfo's fields, from the game's own type descriptions (layout_table.cpp)
+const uint64_t& kItemCategory = qd_layout::Q.itemCategory;
+const uint64_t& kItemWeaponType = qd_layout::Q.itemWeaponType;
+const uint64_t& kItemAmmoType = qd_layout::Q.itemAmmoType;
+const uint64_t& kItemMaxStack = qd_layout::Q.itemMaxStack;
+const uint64_t& kItemEquipType = qd_layout::Q.itemEquipType; // the unequip sound's 16-byte reference: one per kind (helmets,
+const uint64_t& kItemEquipSlot = qd_layout::Q.itemEquipSlot; // gloves, legs, boots, chest pieces, rings, backpacks), then the slot
+const uint64_t& kItemDebugName = qd_layout::Q.itemDebugName;
+const uint64_t& kItemName = qd_layout::Q.itemName; // 16-byte text key of the name the game shows
 constexpr uint8_t kCategoryWeapons = 2;
 constexpr uint8_t kCategoryEquipment = 1;
 
@@ -343,7 +345,7 @@ bool LocaUsable()
         auto* ui = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(*g_locaRoot) + 0xd0);
         if (ui) {
             g_uiState = ui;
-            g_locaDb = *reinterpret_cast<const uint8_t**>(ui + 0x34328); // 0x33ce8 before the 2026-12-01 patch
+            g_locaDb = *reinterpret_cast<const uint8_t**>(ui + qd_layout::Q.locaDb); // checked in Init: not 0
         }
         return ui != nullptr;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -442,14 +444,6 @@ bool ReadPage(uint32_t entity, PageKind kind, Page& out)
 }
 
 
-template <class T> bool Find(T& out, const char* name, const char* pattern)
-{
-    out = reinterpret_cast<T>(FindUnique(pattern));
-    if (!out)
-        Log("signature not found: %s", name);
-    return out != nullptr;
-}
-
 void HexLine(const uint8_t* p, int len, char* out)
 {
     for (int i = 0; i < len; ++i)
@@ -484,33 +478,22 @@ void DumpEntity(void* registry, uint32_t entity, const char* label, int bytes)
 
 bool Init()
 {
-    uint8_t* viewInit;
-    uint8_t* itemLookup;
-    bool ok = true;
-    ok &= Find(viewInit, "ViewInit", "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 60");
-    ok &= Find(getEntityComponent, "GetEntityComponent", "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8B C3 48 83 C4 20 5B C3 CC CC CC CC CC CC CC CC CC 4C 8B D1");
-    ok &= Find(getEntity, "GetEntity", "40 53 48 83 EC 20 48 8B 01 89 54 24 38 48 8D 54 24 38 48 8B 58 30 48 8D 8B 48 01 00 00 E8 ?? ?? ?? ?? 48 3B 83 58 01 00 00 73 ?? 48 8B 8B 88 01 00 00 48 8D 04 C1 48 85 C0 74 ?? 48 8B 00 48 83 C4 20 5B C3 33 C0 48 83 C4 20 5B C3 CC CC CC CC 40 53");
-    ok &= Find(itemLookup, "ItemInfoLookup", "89 4C 24 08 48 83 EC 28 85 C9 74 ?? 48 8D 4A 38 48 8D 54 24 30 E8 ?? ?? ?? ?? 48 85 C0 74 ??");
-    if (!ok)
+    // The functions and item fields: the layout table's "inventory" feature; the names in the game's words: "words".
+    using qd_layout::Q;
+    if (!Q.inventory)
         return false;
-    // Optional: item names as the game shows them. Creative Mode hooks the text lookup; Quick
-    // Deposit only calls it, so it is also found by the code after its first 18 bytes.
-    g_locaText = reinterpret_cast<LocaTextFn>(FindUnique("48 89 5C 24 10 48 89 74 24 18 55 57 41 55 41 56 41 57 48 8D AC 24 F0 F8 FF FF"));
-    if (!g_locaText) {
-        uint8_t* after = FindUnique("48 8D AC 24 F0 F8 FF FF 48 81 EC 10 08 00 00 4C 8B F1 48 C7 85 F0 00 00 00 40 00 00 00");
-        if (after && IsHookPatch(after - 18))
-            g_locaText = reinterpret_cast<LocaTextFn>(after - 18);
-    }
-    // In it: mov rax, [rip + root]; mov [rbp + 0xe8], rdi; mov rcx, [rax + 0xd0]
-    if (g_locaText) {
-        static const uint8_t tail[] = {0x48, 0x89, 0xBD, 0xE8, 0x00, 0x00, 0x00, 0x48, 0x8B, 0x88, 0xD0, 0x00, 0x00, 0x00};
-        auto* f = reinterpret_cast<uint8_t*>(g_locaText);
-        for (int i = 0; i < 0x100 && !g_locaRoot; ++i)
-            if (f[i] == 0x48 && f[i + 1] == 0x8B && f[i + 2] == 0x05 && memcmp(f + i + 7, tail, sizeof(tail)) == 0)
-                g_locaRoot = reinterpret_cast<void**>(f + i + 7 + *reinterpret_cast<int32_t*>(f + i + 3));
+    uint8_t* viewInit = Q.viewInit;
+    uint8_t* itemLookup = Q.itemLookup;
+    getEntityComponent = reinterpret_cast<decltype(getEntityComponent)>(Q.getEntityComponent);
+    getEntity = reinterpret_cast<decltype(getEntity)>(Q.getEntity);
+    // Optional: item names as the game shows them (found by the code after the text lookup's first 18 bytes, which
+    // Creative Mode hooks; Quick Deposit only calls it). Its UI root is G.
+    if (Q.words) {
+        g_locaText = reinterpret_cast<LocaTextFn>(Q.locaText);
+        g_locaRoot = Q.g;
     }
     if (!g_locaText || !g_locaRoot)
-        Log("signature not found: LocaText - chat shows internal item names");
+        Log("item names in the game's words are off in this game version - chat shows internal item names");
     g_originalItemLookup = static_cast<ItemInfoLookupFn>(InstallItemLookupHook(itemLookup, reinterpret_cast<void*>(&ItemLookupHook)));
     // ViewInit itself stays as it is (XHL's Area Harvest disassembles it and backs out when it
     // starts with a hook): only these client systems' calls to it go through ViewInitHook. Each
