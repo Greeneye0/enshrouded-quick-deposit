@@ -902,13 +902,16 @@ void PlanTier2(bool onlyNew)
 
             // Among chests with a free slot, by default (tier2Order): 1. one holding this exact
             // item (the best of them), 2. the one holding the most items of the same kind (weapon
-            // or ammo type), 3. the one whose name matches the item best, 4. for weapons the one
-            // holding the most weapons, 5. the nearest.
+            // or ammo type; armor by where it is worn), 3. the one whose name matches the item best,
+            // 4. for weapons the one holding the most weapons, 5. the nearest. Names and kinds only
+            // set the order: gear no chest holds or is named for goes to the nearest chest too.
             int sameItem = -1, kindChest = -1, catChest = -1, nameChest = -1, nearChest = -1;
             int bestCat = 0, bestName = 0, sameItemKind = -1;
             uint64_t sameItemCount = 0;
             KindFit bestFit;
             bool fullFits = false; // a chest for it (same item, kind or name) has no free slot
+            int fullChest = -1;    // the first such chest, for the report
+            bool anyRoom = false;  // some chest has a free slot (maybe one named for other gear)
             for (int c = 0; c < r.chestCount; ++c) {
                 const inv::Owner& ch = r.chestsMid[c];
                 int pg, sl;
@@ -937,9 +940,14 @@ void PlanTier2(bool onlyNew)
                 const KindFit fit = FitByKind(d, held, heldCount, score);
                 const int kind = fit.kind;
                 if (!room) {
-                    fullFits |= holdsItem || fit.Any() || score > 0;
+                    if (holdsItem || fit.Any() || score > 0) {
+                        fullFits = true;
+                        if (fullChest < 0 || holdsItem)
+                            fullChest = c;
+                    }
                     continue;
                 }
+                anyRoom = true;
                 if (fit.Any() && fit > bestFit) {
                     bestFit = fit;
                     kindChest = c;
@@ -964,12 +972,11 @@ void PlanTier2(bool onlyNew)
                     bestName = score;
                     nameChest = c;
                 }
-                if (nearChest < 0 || dist[c] < dist[nearChest])
+                if ((nearChest < 0 || dist[c] < dist[nearChest]) && !match::NamedForOtherSlot(names[c], d))
                     nearChest = c;
             }
             int chest = -1;
             Reason reason = Reason::Nearest;
-            bool gearStays = false;
             for (int i = 0; i < g_cfg.tier2RuleCount && chest < 0; ++i) {
                 switch (g_cfg.tier2Order[i]) {
                 case Tier2Rule::SameItem: chest = sameItem; reason = Reason::SameItem; break;
@@ -980,22 +987,29 @@ void PlanTier2(bool onlyNew)
                     reason = Reason::SameCategory;
                     break;
                 case Tier2Rule::Nearest:
-                    // Gear no chest holds or is named for stays: the nearest chest is no place
-                    // for a helmet.
-                    gearStays = d.category == kCategoryEquipment && d.equipSlot;
-                    chest = gearStays ? -1 : nearChest;
+                    // Gear too: it used to stay when no chest held its kind (1.3.13), and a new
+                    // Superior Ring of Stamina stayed with "no room" while the base had room
+                    // (HadToRegister, 1.3.29).
+                    chest = nearChest;
                     reason = Reason::Nearest;
                     break;
                 }
             }
             if (chest < 0) {
+                // Its chests are full and the rules leave out the nearest chest (tier2Order without
+                // nearest): no room. With nearest in the order only "every chest is full" stays.
                 if (nearChest < 0 || fullFits) {
-                    Note("  %s x%u: %s", d.shown, st.count - keepCount,
-                         nearChest < 0 ? "every chest is full" : "its chests are full");
+                    char full[96] = "";
+                    if (nearChest >= 0 && fullChest >= 0)
+                        ChestLabel(fullChest, r.chestsMid[fullChest], full, sizeof(full));
+                    Note("  %s x%u: %s%s%s%s", d.shown, st.count - keepCount,
+                         nearChest >= 0 ? "its chests are full"
+                         : anyRoom      ? "only chests named for other gear have room"
+                                        : "every chest is full",
+                         full[0] ? " (" : "", full,
+                         full[0] ? ")" : "");
                     NoRoom(st.itemId, st.count - keepCount);
-                } else if (gearStays)
-                    Note("  %s: no chest for this kind of gear yet", d.shown);
-                else
+                } else
                     Note("  %s: no chest by tier2Order", d.shown);
                 continue;
             }

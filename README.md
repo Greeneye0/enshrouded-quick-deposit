@@ -29,8 +29,8 @@ need it installed.
       "Equippable", then single words ("Wands" for a wand, "Bows & Arrows" for arrows). A chest
       named for another type ("Foot Armor") never gets a helmet,
    4. else, for weapons, the chest holding the most weapons,
-   5. else the chest nearest to you. Not gear (armor, shields, rings, backpacks): with no chest
-      for its kind it stays in your backpack.
+   5. else the chest nearest to you, gear included (but not a chest named for another type of
+      gear).
 
 Your chat then shows where everything went, using your chest names ("Wands: Wand Epic Fire
 x1"; unnamed chests are called after what they mostly hold), and `quick-deposit-report.txt`
@@ -135,7 +135,7 @@ edit it while the game is closed.
 | `tier2` | `on` | `on`, `dry` (only report the plan) or `off` (only "Deposit Stacks") |
 | `excludeChests` | (none) | chest names to skip, comma-separated (besides names starting with `--`) |
 | `tier2Categories` | `all` | what step 2 may move: `all` or a list such as `Materials,Weapons` |
-| `tier2Order` | `item,kind,name,weapons,nearest` | how step 2 picks a chest, first match wins: `item` (holds the same item), `kind` (holds items of the same kind: same food or potion sort first, then a shared name word, a matching chest name, the most such items), `name` (its name matches the item), `weapons` (holds the most weapons; weapons only), `nearest`. Leave a rule out to skip it; a stack no rule places stays in the backpack. `name,item,kind,weapons,nearest` puts chest names first |
+| `tier2Order` | `item,kind,name,weapons,nearest` | how step 2 picks a chest, first match wins: `item` (holds the same item), `kind` (holds items of the same kind: same food or potion sort first, then a shared name word, a matching chest name, the most such items), `name` (its name matches the item), `weapons` (holds the most weapons; weapons only), `nearest` (for gear too). Leave a rule out to skip it; a stack no rule places stays in the backpack. `name,item,kind,weapons,nearest` puts chest names first |
 | `newItems` | `sort` | `stay` leaves items no chest holds yet in the backpack |
 | `chat` | `full` | the deposit report in your chat: `full` (every chest and what stayed), `short` (one summary line) or `off`; the report file always has everything |
 | `glowMs` | `10000` | how long the chests a deposit filled glow green after you close the inventory; `0` turns it off |

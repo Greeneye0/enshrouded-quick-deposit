@@ -32,6 +32,9 @@ uint8_t SlotOfWord(const char* word);
 // WordScore: a word of the item's own name in the chest's name counts this much.
 constexpr int kOwnWordScore = 3;
 int WordScore(const char* chestName, const inv::ItemDesc& d);
+// A chest named for another place gear is worn ("Foot Armor" for a helmet): never its chest, not
+// even as the nearest one.
+bool NamedForOtherSlot(const char* chestName, const inv::ItemDesc& d);
 
 // How well a chest fits an item by kind, strongest evidence first (compared field by field):
 // sort: consumables of the same sort and state (raw meat, potions of health); kin: of the same

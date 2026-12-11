@@ -296,6 +296,18 @@ int WordScore(const char* chestName, const inv::ItemDesc& d)
     return score;
 }
 
+bool NamedForOtherSlot(const char* chestName, const inv::ItemDesc& d)
+{
+    const uint8_t slot = d.category == kCategoryEquipment ? d.equipSlot : 0;
+    if (!slot || !chestName || !*chestName)
+        return false;
+    char chestWords[8][24];
+    int nc = Words(chestName, chestWords, 8);
+    for (int i = 0; i < nc; ++i)
+        if (uint8_t named = SlotOfWord(chestWords[i]); named && named != slot)
+            return true;
+    return false;
+}
 
 KindFit FitByKind(const inv::ItemDesc& d, const inv::ItemDesc* held, int count, int nameScore)
 {
