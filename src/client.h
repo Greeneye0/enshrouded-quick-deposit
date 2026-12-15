@@ -1,4 +1,6 @@
 #pragma once
+struct Config;
+namespace client { void QueueControls(const Config&,bool); }
 #include <cstdint>
 #include <string>
 #include <vector>

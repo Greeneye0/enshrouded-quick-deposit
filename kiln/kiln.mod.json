@@ -1,0 +1,10 @@
+{
+  "id": "quick-deposit-controls",
+  "name": "Quick Deposit",
+  "author": "GreeneyeDS",
+  "side": "client",
+  "apiVersion": "0.2",
+  "version": "1.3.31",
+  "entryAssembly": "QuickDepositControls.dll",
+  "description": "Sort items from your backpack into matching chests at your base."
+}

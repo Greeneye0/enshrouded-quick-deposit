@@ -3,6 +3,7 @@
 // (user_settings.json beside the character saves), the way Town Portal plays its voice lines. The
 // voice pack comes from the newest characterN.ksd (voicepack.h): f1..f5 get f.wav, m1..m5 m.wav.
 #define NOMINMAX // adpcm.h uses std::min
+#include "kiln_controls.h"
 #include <windows.h>
 #include <mmsystem.h>
 #include <algorithm>
@@ -26,7 +27,7 @@ constexpr int kPresses = 10;          // presses on one item ...
 constexpr ULONGLONG kWindowMs = 4000; // ... within this time
 constexpr ULONGLONG kCooldownMs = 60000;
 
-bool g_enabled = true;
+std::atomic<bool> g_enabled{true};
 uint32_t g_item = 0;
 ULONGLONG g_times[kPresses] = {};
 int g_count = 0;
@@ -118,7 +119,8 @@ void Speak()
     }
     const bool female = voice < 0 || voicepack::Female(voice); // unknown: f.wav
     char path[MAX_PATH * 3];
-    strcpy_s(path, greeneye::DataPath(female ? "voice\\f.wav" : "voice\\m.wav"));
+    if(kiln_controls::assets.empty()) strcpy_s(path, greeneye::DataPath(female ? "voice\\f.wav" : "voice\\m.wav"));
+    else if(!WideCharToMultiByte(CP_ACP,0,(kiln_controls::assets+(female?L"voice\\f.wav":L"voice\\m.wav")).c_str(),-1,path,sizeof(path),nullptr,nullptr)) return;
     wchar_t wide[MAX_PATH * 3];
     MultiByteToWideChar(CP_ACP, 0, path, -1, wide, MAX_PATH * 3);
     std::vector<uint8_t> file = ReadFile(wide, 4 << 20);

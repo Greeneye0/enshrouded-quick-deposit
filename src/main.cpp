@@ -1,3 +1,4 @@
+#include "kiln_controls.h"
 #include <windows.h>
 #include <atomic>
 #include "voiceline.h"
@@ -23,7 +24,7 @@
 namespace bridge_ops { void Register(); }
 #endif
 
-#define QD_VERSION "1.3.30"
+#define QD_VERSION "1.3.31"
 
 bool LoadProxyTargets();
 
@@ -36,7 +37,42 @@ static DWORD WINAPI HotkeyThread(LPVOID run)
 {
     bool wasDown = false;
     while (g_hotkeyRun.load() == static_cast<unsigned>(reinterpret_cast<uintptr_t>(run))) {
-        if (RefreshKeys(g_config)) {
+        static auto depositFile=g_config.hotkey, keepFile=g_config.keepBinding;
+        auto& controls=kiln_controls::link;
+        if(RefreshKeys(g_config)){
+            depositFile=g_config.hotkey;
+            keepFile=g_config.keepBinding;
+            controls.next=0;
+        }
+        if(controls.Poll("quick-deposit")){
+            controls.Field(1,controls.enabled);
+            auto number=[&](int slot,int& value,int lo,int hi,const char* key){
+                if(controls.Field(slot,value,lo,hi))
+                    WritePrivateProfileStringA("QuickDeposit",key,std::to_string(value).c_str(),greeneye::DataPath("quick-deposit.ini"));
+            };
+            number(2,g_config.doubleSortMs,0,2000,"doubleSortMs");
+            number(3,g_config.glowMs,0,60000,"glowMs");
+            number(4,g_config.delayMs,0,2000,"delayMs");
+            number(5,g_config.settleMs,200,10000,"settleMs");
+            auto set=[](const char* name,const char* value){
+                WritePrivateProfileStringA("QuickDeposit",name,value,greeneye::DataPath("quick-deposit.ini"));
+            };
+            int mode=int(g_config.tier2);
+            if(controls.Field(6,mode,0,2)){
+                g_config.tier2=Tier2Mode(mode);
+                set("tier2",mode==2?"on":mode==1?"dry":"off");
+            }
+            if(controls.Field(7,g_config.newItemsStay))set("newItems",g_config.newItemsStay?"stay":"sort");
+            int chatMode=int(g_config.chat);
+            if(controls.Field(8,chatMode,0,2)){
+                g_config.chat=chat::Mode(chatMode);
+                set("chat",chatMode==2?"off":chatMode==1?"short":"full");
+            }
+            // Retire slot 9. Voice preferences stay in the native INI.
+            controls.Key(0,depositFile,g_config.hotkey);
+            controls.Key(1,keepFile,g_config.keepBinding);
+            client::QueueControls(g_config,controls.enabled);
+            controls.Done();
             keep::SetBinding(g_config.keepBinding);
             place::SetBindings(g_config.hotkey, g_config.keepBinding);
             if (g_keepHints)
@@ -46,7 +82,7 @@ static DWORD WINAPI HotkeyThread(LPVOID run)
         // chat, or the key on the map or the pause menu, deposited before. A press counts only when
         // it begins there.
         bool down = greeneye::input::Held(g_config.hotkey);
-        if (down && !wasDown && place::DepositKeys())
+        if (controls.enabled && down && !wasDown && place::DepositKeys())
             client::RequestDeposit(g_config);
         wasDown = down;
         Sleep(20);

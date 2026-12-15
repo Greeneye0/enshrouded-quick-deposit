@@ -1498,8 +1498,25 @@ void RestoreKeptSpots()
 
 std::atomic<void*> g_lastApp{nullptr}; // dev inspection
 
+SRWLOCK controlsLock=SRWLOCK_INIT;
+struct Timing {int sort,glow,delay,settle; bool enabled;Tier2Mode tier;bool stay;chat::Mode chatMode;};
+Timing queued{};
+bool hasTiming=false, depositEnabled=true;
 void Tick(void* app)
 {
+    AcquireSRWLockExclusive(&controlsLock);
+    if(hasTiming){
+        depositEnabled=queued.enabled;
+        g_baseCfg.doubleSortMs=depositEnabled?queued.sort:0;
+        g_baseCfg.glowMs=queued.glow;
+        g_baseCfg.delayMs=queued.delay;
+        g_baseCfg.settleMs=queued.settle;
+        g_baseCfg.tier2=queued.tier;
+        g_baseCfg.newItemsStay=queued.stay;
+        if(g_baseCfg.chat!=queued.chatMode)chat::SetMode(g_baseCfg.chat=queued.chatMode);
+        hasTiming=false;
+    }
+    ReleaseSRWLockExclusive(&controlsLock);
     g_lastApp = app;
     g_client = ClientFromApp(app);
     chat::SetClient(g_client);
@@ -1590,7 +1607,7 @@ void Tick(void* app)
             start = true;
         }
     }
-    if (start) {
+    if (start && depositEnabled) {
         g_cfg = g_pending;
         std::string why;
         Start(ClientFromApp(app), why);
@@ -1807,6 +1824,12 @@ bool Init()
     return true;
 }
 
+void QueueControls(const Config& cfg,bool enabled){
+    AcquireSRWLockExclusive(&controlsLock);
+    queued={cfg.doubleSortMs,cfg.glowMs,cfg.delayMs,cfg.settleMs,enabled,cfg.tier2,cfg.newItemsStay,cfg.chat};
+    hasTiming=true;
+    ReleaseSRWLockExclusive(&controlsLock);
+}
 void SetConfig(const Config& cfg)
 {
     g_baseCfg = cfg;
