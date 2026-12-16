@@ -39,6 +39,7 @@ static void WriteDefaults(const Config& c)
         "; tier2Categories: all, or the item categories tier 2 may move: Equipment, Weapons,\n"
         ";   Tools, Instrument, FishingRod, BuildTools, Consumables, Ammunition, Materials,\n"
         ";   Blueprints, Collectibles, AnimalFood, PetFood, WeaponGem\n"
+        "; sortingPreference = automatic (specialized chests), category (group by kind), or name (chest names first)\n"
         "; tier2Order: how tier 2 picks a chest, first match wins: item (holds the same item), kind\n"
         ";   (holds the most items of the same kind), name (its name matches the item), weapons (holds\n"
         ";   the most weapons; weapons only), nearest. Leave a rule out to skip it; a stack none of\n"
@@ -67,6 +68,7 @@ static void WriteDefaults(const Config& c)
         "settleMs=%d\n"
         "tier2=on\n"
         "tier2Categories=%s\n"
+        "sortingPreference=automatic\n"
         "tier2Order=%s\n"
         "newItems=sort\n"
         "excludeChests=\n"
@@ -95,7 +97,7 @@ static void AddMissingSettings(const Config& c)
     const char* const settings[][2] = {
         {"enabled", "1"},          {"doubleSortMs", num[0]},  {"hotkey", ""},
         {"delayMs", num[1]},       {"settleMs", num[2]},      {"tier2", "on"},
-        {"tier2Categories", kDefaultCategories}, {"tier2Order", kDefaultOrder}, {"newItems", "sort"},
+        {"sortingPreference", "automatic"}, {"tier2Categories", kDefaultCategories}, {"tier2Order", kDefaultOrder}, {"newItems", "sort"},
         {"excludeChests", ""},     {"glowMs", glow},          {"keepKey", "K, Pad:LS"},
         {"language", "auto"},      {"chat", "full"},          {"noFun", "false"},
     };
@@ -256,6 +258,9 @@ Config LoadConfig()
     c.tier2Categories = ParseCategories(buf);
     GetPrivateProfileStringA("QuickDeposit", "tier2Order", kDefaultOrder, buf, sizeof(buf), IniPath());
     ParseTier2Order(buf, c);
+    GetPrivateProfileStringA("QuickDeposit", "sortingPreference", "automatic", buf, sizeof(buf), IniPath());
+    c.sortingPreference = !_stricmp(buf, "category") ? SortingPreference::Category :
+                          !_stricmp(buf, "name") ? SortingPreference::Name : SortingPreference::Automatic;
     GetPrivateProfileStringA("QuickDeposit", "newItems", "sort", buf, sizeof(buf), IniPath());
     c.newItemsStay = _stricmp(buf, "stay") == 0;
     GetPrivateProfileStringA("QuickDeposit", "excludeChests", "", c.excludeChests, sizeof(c.excludeChests), IniPath());

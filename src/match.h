@@ -16,6 +16,9 @@ constexpr uint8_t kCategoryBuilding = 6; // BuildTools: blocks, but also farm an
 constexpr uint8_t kCategoryConsumables = 7;
 constexpr uint8_t kCategoryAmmunition = 8;
 
+enum class Family { Other, Art, Plant, Cosmetic, Trophy, Material, Building, Armor };
+Family ItemFamily(const inv::ItemDesc& d);
+Family ChestFamily(const char* name);
 bool SameGroup(const inv::ItemDesc& a, const inv::ItemDesc& b);
 bool IsSeedling(const inv::ItemDesc& d);
 bool IsTool(const inv::ItemDesc& d);

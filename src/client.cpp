@@ -835,6 +835,142 @@ int NameScore(const char* chestName, const inv::ItemDesc& d)
     return WordScore(chestName, d);
 }
 
+struct Destination {
+    int chest;
+    Reason reason;
+    int nearChest, fullChest;
+    bool fullFits, anyRoom;
+};
+
+// Read-only selection shared by deposits and the dev bridge's isolated chest fixtures.
+Destination PickChest(const Config& cfg, uint32_t id, const inv::ItemDesc& d,
+                      const inv::Owner* owners, int count, const char (*names)[96], const float* dist)
+{
+    int sameItem = -1, kindChest = -1, catChest = -1, nameChest = -1, nearChest = -1;
+    int bestCat = 0, bestName = 0, sameItemKind = -1;
+    uint64_t sameItemCount = 0;
+    KindFit bestFit;
+    int bestPriority = -1;
+    const Family family = ItemFamily(d);
+    const bool category = cfg.sortingPreference == SortingPreference::Category;
+    const bool byName = cfg.sortingPreference == SortingPreference::Name;
+    bool fullFits = false; // a chest for it (same item, kind or name) has no free slot
+    int fullChest = -1;    // the first such chest, for the report
+    bool anyRoom = false;  // some chest has a free slot (maybe one named for other gear)
+    for (int c = 0; c < count; ++c) {
+        const inv::Owner& ch = owners[c];
+        int pg, sl;
+        const bool room = FreeSlot(ch, pg, sl);
+        bool holdsItem = CountOf(ch, id) > 0;
+        // The different items the chest holds, for the kind; and how many of its stacks
+        // are of the item's category, for weapons.
+        static inv::ItemDesc held[64];
+        uint32_t heldIds[64];
+        int heldCount = 0, cat = 0;
+        for (int cp = 0; cp < ch.pageCount; ++cp) {
+            if (!IsStoragePage(ch.pages[cp]))
+                continue;
+            for (const auto& cs : ch.pages[cp].slots) {
+                if (!cs.itemId)
+                    continue;
+                inv::ItemDesc cd = inv::Describe(cs.itemId);
+                cat += cd.known && cd.category == d.category ? 1 : 0;
+                if (heldCount < 64 && std::find(heldIds, heldIds + heldCount, cs.itemId) == heldIds + heldCount) {
+                    heldIds[heldCount] = cs.itemId;
+                    held[heldCount++] = cd;
+                }
+            }
+        }
+        int score = names[c][0] ? NameScore(names[c], d) : 0;
+        const Family label = ChestFamily(names[c]);
+        const bool specialized = label != Family::Other && label == family;
+        const bool unrelated = label != Family::Other && !specialized;
+        // A category word from an asset ID (Material_*_ClimbingRose) is weak
+        // evidence. Preserve explicit item names and deliberate name-first rules.
+        const bool dedicated = specialized && family != Family::Material &&
+                               family != Family::Building && family != Family::Armor;
+        if (dedicated) score = (std::max)(score, 600);
+        else if (specialized && !byName) score = (std::max)(score, kOwnWordScore);
+        else if (unrelated && !byName && score < 1000) score = 0;
+        KindFit fit = FitByKind(d, held, heldCount, score);
+        if (category) {
+            fit.word = 0;
+            fit.name = 0;
+        }
+        const int kind = fit.kind;
+        if (!room) {
+            if (holdsItem || fit.Any() || score > 0) {
+                fullFits = true;
+                if (fullChest < 0 || holdsItem)
+                    fullChest = c;
+            }
+            continue;
+        }
+        anyRoom = true;
+        // In automatic mode an empty, dedicated chest is a valid destination.
+        // A literal item name is even more specific. Category mode considers
+        // contents first, then uses the separate name rule when none match.
+        int priority = category ? 0 : score >= 1000 ? 3 : dedicated ? 2 : unrelated ? 0 : 1;
+        if (fit.Any() && (priority > bestPriority || (priority == bestPriority && fit > bestFit))) {
+            bestPriority = priority;
+            bestFit = fit;
+            kindChest = c;
+        }
+        // Several chests may hold the item (someone's own chest, a stray stack): the one
+        // holding the most of the item itself is its real home (1600 Flax in the seed
+        // chest beat 28 that strayed into the materials chest), then the one holding the
+        // most of its kind, then the nearer one.
+        uint64_t have = holdsItem ? CountOf(ch, id) : 0;
+        if (holdsItem && (have > sameItemCount ||
+                          (have == sameItemCount && (kind > sameItemKind ||
+                                                     (kind == sameItemKind && dist[c] < dist[sameItem]))))) {
+            sameItemCount = have;
+            sameItemKind = kind;
+            sameItem = c;
+        }
+        if (cat > bestCat) {
+            bestCat = cat;
+            catChest = c;
+        }
+        if (score > bestName || (score && score == bestName && dist[c] < dist[nameChest])) {
+            bestName = score;
+            nameChest = c;
+        }
+        if ((nearChest < 0 || dist[c] < dist[nearChest]) && !match::NamedForOtherSlot(names[c], d))
+            nearChest = c;
+    }
+    // Only exchange enabled rules. Never reintroduce one omitted from tier2Order.
+    int kindIndex = -1, nameIndex = -1;
+    for (int i = 0; i < cfg.tier2RuleCount; ++i) {
+        if (cfg.tier2Order[i] == Tier2Rule::SameKind) kindIndex = i;
+        if (cfg.tier2Order[i] == Tier2Rule::ChestName) nameIndex = i;
+    }
+    bool swap = kindIndex >= 0 && nameIndex >= 0 &&
+                ((byName && kindIndex < nameIndex) || (category && nameIndex < kindIndex));
+    int chest = -1;
+    Reason reason = Reason::Nearest;
+    for (int i = 0; i < cfg.tier2RuleCount && chest < 0; ++i) {
+        int index = swap && i == kindIndex ? nameIndex : swap && i == nameIndex ? kindIndex : i;
+        switch (cfg.tier2Order[index]) {
+        case Tier2Rule::SameItem: chest = sameItem; reason = Reason::SameItem; break;
+        case Tier2Rule::SameKind: chest = kindChest; reason = Reason::SameKind; break;
+        case Tier2Rule::ChestName: chest = nameChest; reason = Reason::ChestName; break;
+        case Tier2Rule::Weapons:
+            chest = d.category == kCategoryWeapons ? catChest : -1;
+            reason = Reason::SameCategory;
+            break;
+        case Tier2Rule::Nearest:
+            // Gear too: it used to stay when no chest held its kind (1.3.13), and a new
+            // Superior Ring of Stamina stayed with "no room" while the base had room
+            // (HadToRegister, 1.3.29).
+            chest = nearChest;
+            reason = Reason::Nearest;
+            break;
+        }
+    }
+    return {chest, reason, nearChest, fullChest, fullFits, anyRoom};
+}
+
 // onlyNew: plan only the stacks no chest holds (tier 1 takes care of the others).
 void PlanTier2(bool onlyNew)
 {
@@ -900,101 +1036,8 @@ void PlanTier2(bool onlyNew)
                 continue;
             }
 
-            // Among chests with a free slot, by default (tier2Order): 1. one holding this exact
-            // item (the best of them), 2. the one holding the most items of the same kind (weapon
-            // or ammo type; armor by where it is worn), 3. the one whose name matches the item best,
-            // 4. for weapons the one holding the most weapons, 5. the nearest. Names and kinds only
-            // set the order: gear no chest holds or is named for goes to the nearest chest too.
-            int sameItem = -1, kindChest = -1, catChest = -1, nameChest = -1, nearChest = -1;
-            int bestCat = 0, bestName = 0, sameItemKind = -1;
-            uint64_t sameItemCount = 0;
-            KindFit bestFit;
-            bool fullFits = false; // a chest for it (same item, kind or name) has no free slot
-            int fullChest = -1;    // the first such chest, for the report
-            bool anyRoom = false;  // some chest has a free slot (maybe one named for other gear)
-            for (int c = 0; c < r.chestCount; ++c) {
-                const inv::Owner& ch = r.chestsMid[c];
-                int pg, sl;
-                const bool room = FreeSlot(ch, pg, sl);
-                bool holdsItem = CountOf(ch, st.itemId) > 0;
-                // The different items the chest holds, for the kind; and how many of its stacks
-                // are of the item's category, for weapons.
-                static inv::ItemDesc held[64];
-                uint32_t heldIds[64];
-                int heldCount = 0, cat = 0;
-                for (int cp = 0; cp < ch.pageCount; ++cp) {
-                    if (!IsStoragePage(ch.pages[cp]))
-                        continue;
-                    for (const auto& cs : ch.pages[cp].slots) {
-                        if (!cs.itemId)
-                            continue;
-                        inv::ItemDesc cd = inv::Describe(cs.itemId);
-                        cat += cd.known && cd.category == d.category ? 1 : 0;
-                        if (heldCount < 64 && std::find(heldIds, heldIds + heldCount, cs.itemId) == heldIds + heldCount) {
-                            heldIds[heldCount] = cs.itemId;
-                            held[heldCount++] = cd;
-                        }
-                    }
-                }
-                int score = names[c][0] ? NameScore(names[c], d) : 0;
-                const KindFit fit = FitByKind(d, held, heldCount, score);
-                const int kind = fit.kind;
-                if (!room) {
-                    if (holdsItem || fit.Any() || score > 0) {
-                        fullFits = true;
-                        if (fullChest < 0 || holdsItem)
-                            fullChest = c;
-                    }
-                    continue;
-                }
-                anyRoom = true;
-                if (fit.Any() && fit > bestFit) {
-                    bestFit = fit;
-                    kindChest = c;
-                }
-                // Several chests may hold the item (someone's own chest, a stray stack): the one
-                // holding the most of the item itself is its real home (1600 Flax in the seed
-                // chest beat 28 that strayed into the materials chest), then the one holding the
-                // most of its kind, then the nearer one.
-                uint64_t have = holdsItem ? CountOf(ch, st.itemId) : 0;
-                if (holdsItem && (have > sameItemCount ||
-                                  (have == sameItemCount && (kind > sameItemKind ||
-                                                             (kind == sameItemKind && dist[c] < dist[sameItem]))))) {
-                    sameItemCount = have;
-                    sameItemKind = kind;
-                    sameItem = c;
-                }
-                if (cat > bestCat) {
-                    bestCat = cat;
-                    catChest = c;
-                }
-                if (score > bestName) {
-                    bestName = score;
-                    nameChest = c;
-                }
-                if ((nearChest < 0 || dist[c] < dist[nearChest]) && !match::NamedForOtherSlot(names[c], d))
-                    nearChest = c;
-            }
-            int chest = -1;
-            Reason reason = Reason::Nearest;
-            for (int i = 0; i < g_cfg.tier2RuleCount && chest < 0; ++i) {
-                switch (g_cfg.tier2Order[i]) {
-                case Tier2Rule::SameItem: chest = sameItem; reason = Reason::SameItem; break;
-                case Tier2Rule::SameKind: chest = kindChest; reason = Reason::SameKind; break;
-                case Tier2Rule::ChestName: chest = nameChest; reason = Reason::ChestName; break;
-                case Tier2Rule::Weapons:
-                    chest = d.category == kCategoryWeapons ? catChest : -1;
-                    reason = Reason::SameCategory;
-                    break;
-                case Tier2Rule::Nearest:
-                    // Gear too: it used to stay when no chest held its kind (1.3.13), and a new
-                    // Superior Ring of Stamina stayed with "no room" while the base had room
-                    // (HadToRegister, 1.3.29).
-                    chest = nearChest;
-                    reason = Reason::Nearest;
-                    break;
-                }
-            }
+            const auto [chest, reason, nearChest, fullChest, fullFits, anyRoom] =
+                PickChest(g_cfg, st.itemId, d, r.chestsMid, r.chestCount, names, dist);
             if (chest < 0) {
                 // Its chests are full and the rules leave out the nearest chest (tier2Order without
                 // nearest): no room. With nearest in the order only "every chest is full" stays.
@@ -1499,7 +1542,7 @@ void RestoreKeptSpots()
 std::atomic<void*> g_lastApp{nullptr}; // dev inspection
 
 SRWLOCK controlsLock=SRWLOCK_INIT;
-struct Timing {int sort,glow,delay,settle; bool enabled;Tier2Mode tier;bool stay;chat::Mode chatMode;};
+struct Timing {int sort,glow,delay,settle; bool enabled;Tier2Mode tier;bool stay;chat::Mode chatMode; SortingPreference preference;};
 Timing queued{};
 bool hasTiming=false, depositEnabled=true;
 void Tick(void* app)
@@ -1511,6 +1554,7 @@ void Tick(void* app)
         g_baseCfg.glowMs=queued.glow;
         g_baseCfg.delayMs=queued.delay;
         g_baseCfg.settleMs=queued.settle;
+        g_baseCfg.sortingPreference=queued.preference;
         g_baseCfg.tier2=queued.tier;
         g_baseCfg.newItemsStay=queued.stay;
         if(g_baseCfg.chat!=queued.chatMode)chat::SetMode(g_baseCfg.chat=queued.chatMode);
@@ -1796,6 +1840,16 @@ void UiCommandLoopHook(void* app)
 
 } // namespace
 
+#ifdef QD_BRIDGE
+int PreviewDestination(const Config& cfg, uint32_t id, const inv::Owner* owners, int count,
+                       const char (*labels)[96], const float* distances, const char*& reason)
+{
+    auto pick = PickChest(cfg, id, inv::Describe(id), owners, count, labels, distances);
+    reason = pick.chest < 0 ? "none" : ReasonText(pick.reason);
+    return pick.chest;
+}
+#endif
+
 bool Init()
 {
     // The command loop, the dispatcher, the transfer command and the client's fields: the layout table's "deposit"
@@ -1826,7 +1880,7 @@ bool Init()
 
 void QueueControls(const Config& cfg,bool enabled){
     AcquireSRWLockExclusive(&controlsLock);
-    queued={cfg.doubleSortMs,cfg.glowMs,cfg.delayMs,cfg.settleMs,enabled,cfg.tier2,cfg.newItemsStay,cfg.chat};
+    queued={cfg.doubleSortMs,cfg.glowMs,cfg.delayMs,cfg.settleMs,enabled,cfg.tier2,cfg.newItemsStay,cfg.chat,cfg.sortingPreference};
     hasTiming=true;
     ReleaseSRWLockExclusive(&controlsLock);
 }

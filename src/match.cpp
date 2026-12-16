@@ -136,6 +136,49 @@ int ConsumableMatch(const inv::ItemDesc& a, const inv::ItemDesc& b)
     return (_stricmp(ta[1], tb[1]) == 0 ? kSameState : 0) | (sameSort(ta[2], tb[2]) ? kSameSort : 0);
 }
 
+// Use the asset identity, since the two Indigo Plants even share a display name.
+Family ItemFamily(const inv::ItemDesc& d)
+{
+    const char* raw = d.raw;
+    while (*raw == '_') ++raw;
+    auto starts = [raw](const char* prefix) { return !_strnicmp(raw, prefix, strlen(prefix)); };
+    if (d.category == kCategoryEquipment) {
+        if (starts("Vanity_")) return Family::Cosmetic;
+        if (starts("Armor_")) return Family::Armor;
+    }
+    if (d.category == 9) // Materials
+        return strstr(raw, "_Trophy_") ? Family::Trophy : Family::Material;
+    if (d.category == kCategoryBuilding) {
+        if (starts("Collection_paintings_") || strstr(raw, "_Wall_Painting_")) return Family::Art;
+        if (starts("Flower_Pot_") || (starts("Material_") && strstr(raw, "_Overgrowth_"))) return Family::Plant;
+        if (starts("Prop_Decoration_Boss_Trophy_")) return Family::Trophy;
+        if (starts("Block_")) return Family::Building;
+    }
+    return Family::Other;
+}
+
+// Only recognize whole labels. Words normalizes case and plurals and ignores numbers.
+Family ChestFamily(const char* name)
+{
+    char words[3][24];
+    int n = Words(name, words, 3);
+    if (!n) return Family::Other;
+    auto is = [&](const char* word) { return !strcmp(words[0], word); };
+    if (n == 2 && is("building") && (!strcmp(words[1], "material") || !strcmp(words[1], "block")))
+        return Family::Building;
+    if (n == 2 && is("boss") && (!strcmp(words[1], "head") || !strcmp(words[1], "trophie")))
+        return Family::Trophy;
+    if (n != 1) return Family::Other;
+    if (is("art") || is("painting") || is("portrait") || is("artwork")) return Family::Art;
+    if (is("plant") || is("flower") || is("overgrowth")) return Family::Plant;
+    if (is("cosmetic") || is("vanity") || is("outfit")) return Family::Cosmetic;
+    if (is("trophy") || is("trophie")) return Family::Trophy;
+    if (is("material")) return Family::Material;
+    if (is("block")) return Family::Building;
+    if (is("armor") || is("armour")) return Family::Armor;
+    return Family::Other;
+}
+
 // Same category; weapons also need the same weapon type, ammunition the same kind of ammo
 // (arrows, spells, fishing bait), equipment the same group (armor, rings, shields...),
 // seedlings go only with seedlings and tools only with tools, blocks apart from farm animals and
@@ -144,6 +187,11 @@ bool SameKind(const inv::ItemDesc& a, const inv::ItemDesc& b)
 {
     if (!a.known || !b.known || a.category != b.category)
         return false;
+    const Family family = ItemFamily(a);
+    if (family != ItemFamily(b))
+        return false;
+    if (family == Family::Cosmetic || family == Family::Art || family == Family::Plant || family == Family::Trophy)
+        return true;
     if (IsSeedling(a) != IsSeedling(b) || IsTool(a) != IsTool(b))
         return false;
     if (a.category == kCategoryWeapons)

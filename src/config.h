@@ -3,6 +3,8 @@
 #include <cstdint>
 #include "chat.h"
 
+enum class SortingPreference { Automatic, Category, Name };
+
 enum class Tier2Mode { Off, DryRun, On };
 
 // Tier 2's ways to pick a chest, tried in the order of tier2Order.
@@ -18,6 +20,7 @@ struct Config
     int delayMs = 100;   // pause between chest commands: the host takes about one per network tick
     int settleMs = 1500; // wait for the host's changes to reach this client before reading again
     // Tier 2: leftovers go to a chest holding the same kind of item (weapons: same weapon type).
+    SortingPreference sortingPreference = SortingPreference::Automatic;
     Tier2Mode tier2 = Tier2Mode::On;
     uint32_t tier2Categories = 0; // bit per keen::ItemCategory, set by LoadConfig
     Tier2Rule tier2Order[kTier2Rules] = {Tier2Rule::SameItem, Tier2Rule::SameKind, Tier2Rule::ChestName,

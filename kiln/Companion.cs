@@ -9,12 +9,16 @@ public enum TierTwoMode { Off, DryRun, On }
 
 public enum ChatMode { Full, Short, Off }
 
+public enum SortingPreferenceMode { Automatic, Category, Name }
+
 public sealed class SortingOptions
 {
     [Comment("After matching stacks, sort leftovers by the native rules. Dry run logs the plan without moving leftovers.")]
     public TierTwoMode LeftoverItems { get; set; } = TierTwoMode.On;
     [Comment("Items that no chest holds stay in your backpack.")]
     public bool KeepNewItems { get; set; } = false;
+    [Comment("Automatic recognizes specialized chests such as Art and Cosmetics. Category favors similar contents. Name favors matching chest labels. Existing stacks fill first.")]
+    public SortingPreferenceMode SortingPreference { get; set; } = SortingPreferenceMode.Automatic;
 }
 
 public sealed class FeedbackOptions
@@ -58,7 +62,8 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
         new(s=>(int)Math.Round(s.Advanced.HostResponseTime*1000),(s,v)=>s.Advanced.HostResponseTime=v/1000.0,200,10000),
         new(s=>(int)s.Sorting.LeftoverItems,(s,v)=>s.Sorting.LeftoverItems=(TierTwoMode)v,0,2),
         new(s=>s.Sorting.KeepNewItems?1:0,(s,v)=>s.Sorting.KeepNewItems=v!=0,0,1),
-        new(s=>(int)s.Feedback.ChatReports,(s,v)=>s.Feedback.ChatReports=(ChatMode)v,0,2)
+        new(s=>(int)s.Feedback.ChatReports,(s,v)=>s.Feedback.ChatReports=(ChatMode)v,0,2),
+        new(s=>(int)s.Sorting.SortingPreference,(s,v)=>s.Sorting.SortingPreference=(SortingPreferenceMode)v,0,2)
     };
     internal static readonly (string id,string label)[] Actions = {
 ("Deposit","Deposit in base"),
@@ -141,7 +146,7 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
         for(int i=0;i<Fields.Length;i++){
             if(separateColor && i>=6 && i<=8)continue;
             var f=Fields[i];
-            int want=f.Read(prefs), offset=4*(i+1);
+            int want=f.Read(prefs), offset=4*(i<8 ? i+1 : i+2);
             if(want!=last[i] || (initial && i==0 && want==0)){
                 view.Write(128+offset,Math.Clamp(want,f.Min,f.Max)-f.Min+1);
                 last[i]=want;

@@ -4,7 +4,7 @@ Sort backpack items into matching chests at your base. Your timing preferences a
 
 ## One ZIP for standalone and Kiln
 
-Download **QuickDeposit-1.3.31.zip** from [Releases](https://github.com/Greeneye0/enshrouded-quick-deposit/releases/latest). Kiln is optional. Choose one method.
+Download **QuickDeposit-1.3.32.zip** from [Releases](https://github.com/Greeneye0/enshrouded-quick-deposit/releases/latest). Kiln is optional. Choose one method.
 
 **Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
@@ -31,12 +31,35 @@ need it installed.
 
 ## Where things go
 
+Choose **Quick Deposit → Sorting → Sorting preference** in Kiln, or set
+`sortingPreference` under `[QuickDeposit]` in `quick-deposit.ini` before launching.
+This controls leftover items when sorting is enabled. Quick Deposit still tops up
+existing stacks first. It never moves items between chests. If a portrait keeps
+going to Building Materials, move **all copies of that portrait** to Art first.
+
+* **Automatic** (default) recognizes dedicated English chest names, even on empty
+  chests. Paintings go to Art, Climbing Rose and potted plants to Plants, vanity
+  gear to Cosmetics, and building blocks to Building Materials. Plant Fiber and
+  harvested Indigo Plant go to Materials. A second Materials chest can take
+  overflow when the first is full.
+* **Category** looks at what each chest holds first. It groups similar items
+  together and falls back to labels when it finds no matching contents.
+* **Name** checks chest labels before similar contents. For example, Plant Fiber
+  can go to Plants because it shares a word with the label.
+
+With the default rules, an existing copy still takes priority in all three modes.
+For a custom `tier2Order`, Automatic keeps your order. Category and Name swap
+only the positions of `kind` and `name` if needed. Omitted rules stay omitted.
+
+The default sequence is
+
 1. **Same item** - every chest in the base gets the chest window's own "Deposit Stacks":
    stacks of items a chest already holds are topped up there.
 2. **Everything else**, stack by stack, into a free slot of:
    1. a chest that holds the same item (when several do, the one holding the most of it; its
       partial stacks of it are filled first),
-   2. else the chest whose items fit it best: food and potions of the same sort first, then
+   2. else a chest named for the exact item, a dedicated chest such as Art or Cosmetics,
+      or the chest whose items fit it best. For similar contents, food and potions of the same sort first, then
       items whose names share a word with it, then a chest named for it, then the most different
       items of the same kind (category; weapons: same weapon
       type; ammo: same ammo type or the weapons that fire it, e.g. arrows with bows;
@@ -145,7 +168,8 @@ edit it while the game is closed.
 | `tier2` | `on` | `on`, `dry` (only report the plan) or `off` (only "Deposit Stacks") |
 | `excludeChests` | (none) | chest names to skip, comma-separated (besides names starting with `--`) |
 | `tier2Categories` | `all` | what step 2 may move: `all` or a list such as `Materials,Weapons` |
-| `tier2Order` | `item,kind,name,weapons,nearest` | how step 2 picks a chest, first match wins: `item` (holds the same item), `kind` (holds items of the same kind: same food or potion sort first, then a shared name word, a matching chest name, the most such items), `name` (its name matches the item), `weapons` (holds the most weapons; weapons only), `nearest` (for gear too). Leave a rule out to skip it; a stack no rule places stays in the backpack. `name,item,kind,weapons,nearest` puts chest names first |
+| `sortingPreference` | `automatic` | `automatic` recognizes dedicated chests, `category` favors similar contents, and `name` favors matching labels. |
+| `tier2Order` | `item,kind,name,weapons,nearest` | Try each rule in turn. `item` looks for the same item, `kind` looks for similar items, `name` matches labels, `weapons` looks for the most weapons for a weapon, and `nearest` uses the closest eligible chest. Leave out a rule to skip it. Unplaced stacks stay in your backpack. |
 | `newItems` | `sort` | `stay` leaves items no chest holds yet in the backpack |
 | `chat` | `full` | the deposit report in your chat: `full` (every chest and what stayed), `short` (one summary line) or `off`; the report file always has everything |
 | `glowMs` | `10000` | how long the chests a deposit filled glow green after you close the inventory; `0` turns it off |

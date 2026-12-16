@@ -24,7 +24,7 @@
 namespace bridge_ops { void Register(); }
 #endif
 
-#define QD_VERSION "1.3.31"
+#define QD_VERSION "1.3.32"
 
 bool LoadProxyTargets();
 
@@ -68,7 +68,12 @@ static DWORD WINAPI HotkeyThread(LPVOID run)
                 g_config.chat=chat::Mode(chatMode);
                 set("chat",chatMode==2?"off":chatMode==1?"short":"full");
             }
-            // Retire slot 9. Voice preferences stay in the native INI.
+            // Keep retired slot 9 unused even when paired with an older companion.
+            int preference = int(g_config.sortingPreference);
+            if (controls.Field(10, preference, 0, 2)) {
+                g_config.sortingPreference = SortingPreference(preference);
+                set("sortingPreference", preference == 2 ? "name" : preference == 1 ? "category" : "automatic");
+            }
             controls.Key(0,depositFile,g_config.hotkey);
             controls.Key(1,keepFile,g_config.keepBinding);
             client::QueueControls(g_config,controls.enabled);

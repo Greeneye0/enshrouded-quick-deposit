@@ -76,3 +76,11 @@ bool SendFlameUpgrade(uint32_t progressEntity, uint32_t recipe);
 void* LastApp();
 
 } // namespace client
+
+#ifdef QD_BRIDGE
+namespace inv { struct Owner; }
+namespace client {
+int PreviewDestination(const Config&, uint32_t, const inv::Owner*, int, const char (*)[96],
+                       const float*, const char*&);
+}
+#endif
