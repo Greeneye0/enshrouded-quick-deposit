@@ -1,8 +1,12 @@
 {
   "id": "quick-deposit-controls",
-  "name": "Quick Deposit",
+  "name": "Quick Deposit - Optional Kiln Settings",
   "author": "GreeneyeDS",
   "side": "client",
+  "settingsFor": {
+    "engine": "greeneye",
+    "id": "quick-deposit"
+  },
   "apiVersion": "0.2",
   "version": "1.3.31",
   "entryAssembly": "QuickDepositControls.dll",
