@@ -224,8 +224,11 @@ GREENEYE_MOD_START
         chat::UsePersistentState(static_cast<uint64_t*>(host->keep("quick-deposit.chat", 5 * sizeof(uint64_t))));
         inv::UseKept(host);
     }
-    greeneye::SetDataDir(host->modDir);
+    // Kiln can run this DLL from a versioned Library directory. Keep the
+    // player's INI (including per-character keep lists) beside the game.
+    greeneye::SetDataDir(kiln_controls::Storage(host->modDir, "quick-deposit"));
     greeneye::Migrate("quick-deposit.ini");
+    kiln_controls::Import(L"quick-deposit.ini");
     return StartQuickDeposit(host->generation > 1 ? "Greeneye Loader, reloaded" : "Greeneye Loader", host);
 }
 

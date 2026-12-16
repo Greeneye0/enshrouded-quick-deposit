@@ -1,5 +1,21 @@
 <p align="center"><img src="docs/images/banner.png" alt="Quick Deposit for Enshrouded" width="100%"></p>
 
+Sort backpack items into matching chests at your base. Your timing preferences and character keep lists carry over to Kiln.
+
+## One ZIP for standalone and Kiln
+
+Download **QuickDeposit-1.3.31.zip** from [Releases](https://github.com/Greeneye0/enshrouded-quick-deposit/releases/latest). Kiln is optional. Choose one method.
+
+**Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. Skip the `kiln` folder. Keep existing settings and saves. On Linux or Steam Deck, follow `LINUX.txt`.
+
+**Kiln** — Close the game. In your Kiln profile, choose **Add Mod** and select the unopened ZIP. Keep both entries enabled, even if their names match. Greeneye runs the mod and Kiln provides the controls. Kiln includes the Greeneye runtime by default. If you disabled it, include it again in the runtime installer. Launch through Kiln and enter a world before checking or changing settings. The main menu may show defaults until the first sync.
+
+### Switching from standalone to Kiln
+
+Back up `greeneye/quick-deposit` outside the game folder and leave the original folder in place. Keep the settings and player data. If moving all your manually installed Greeneye mods, move their standalone Greeneye loader (`dbgcore.dll` on Windows) to the backup before launching. Leave unrelated DLLs alone. If other mods still rely on that loader, check their requirements first. Follow the Kiln steps above and check your settings before cleaning up.
+
+If you already used **Add Mod**, import the universal ZIP into the same profile. Keep both current entries enabled. Removing the Greeneye entry leaves only the controls.
+
 # Quick Deposit for Enshrouded
 
 Open your inventory inside your base and press **G twice**. Everything in your backpack goes
@@ -102,15 +118,7 @@ The chests a station fills glow green too.
 
 <br clear="right">
 
-## Install
-
-1. Close Enshrouded.
-2. Download `QuickDeposit-1.3.26.zip` from [Releases](../../releases/latest) or
-   [Nexus Mods](https://www.nexusmods.com/enshrouded/mods/195).
-3. In Steam: right-click Enshrouded > Manage > Browse local files.
-4. Copy everything from the zip into that folder, keeping the folders: `dbgcore.dll` (the
-   Greeneye Loader) next to `enshrouded.exe`, and `greeneye\quick-deposit\`.
-5. Start the game.
+## Older versions
 
 Updating from 1.1 or older: delete `powrprof.dll`; your `quick-deposit.ini` moves to
 `greeneye\quick-deposit\` on the first start. The same DLL still works on its own when renamed
@@ -200,8 +208,6 @@ DLL. Everything runs on the client:
 
 [MIT](LICENSE)
 
-## Optional Kiln download
-
-Use the standard ZIP for a standalone install. For Kiln, import the Kiln ZIP with the Greeneye runtime installed and enable both entries on the client. Choose one installation method. Dedicated servers only need the native mod.
+## Building the optional controls
 
 Run `kiln/build.ps1` with the .NET SDK and Kiln installed to build the optional controls. The standalone build needs neither.
