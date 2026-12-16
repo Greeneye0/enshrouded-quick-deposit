@@ -146,12 +146,17 @@ Family ItemFamily(const inv::ItemDesc& d)
         if (starts("Vanity_")) return Family::Cosmetic;
         if (starts("Armor_")) return Family::Armor;
     }
+    if (d.category == kCategoryBlueprints) return Family::Blueprint;
+    if (IsTool(d)) return Family::Tool;
     if (d.category == 9) // Materials
         return strstr(raw, "_Trophy_") ? Family::Trophy : Family::Material;
     if (d.category == kCategoryBuilding) {
         if (starts("Collection_paintings_") || strstr(raw, "_Wall_Painting_")) return Family::Art;
         if (starts("Flower_Pot_") || (starts("Material_") && strstr(raw, "_Overgrowth_"))) return Family::Plant;
         if (starts("Prop_Decoration_Boss_Trophy_")) return Family::Trophy;
+        if (starts("Prop_Decoration_") || starts("Prop_NPC_barber_hairstyle_dummy_") ||
+            starts("Animal_Farm_Housing_") || starts("Animal_Pet_Housing_") ||
+            starts("Empty_Flower_Pot_")) return Family::Furniture;
         if (starts("Block_")) return Family::Building;
     }
     return Family::Other;
@@ -168,7 +173,11 @@ Family ChestFamily(const char* name)
         return Family::Building;
     if (n == 2 && is("boss") && (!strcmp(words[1], "head") || !strcmp(words[1], "trophie")))
         return Family::Trophy;
+    if (n == 2 && is("blue") && !strcmp(words[1], "print")) return Family::Blueprint;
     if (n != 1) return Family::Other;
+    if (is("blueprint")) return Family::Blueprint;
+    if (is("tool")) return Family::Tool;
+    if (is("furniture") || is("furnishing") || is("decor")) return Family::Furniture;
     if (is("art") || is("painting") || is("portrait") || is("artwork")) return Family::Art;
     if (is("plant") || is("flower") || is("overgrowth")) return Family::Plant;
     if (is("cosmetic") || is("vanity") || is("outfit")) return Family::Cosmetic;
@@ -192,6 +201,7 @@ bool SameKind(const inv::ItemDesc& a, const inv::ItemDesc& b)
         return false;
     if (family == Family::Cosmetic || family == Family::Art || family == Family::Plant || family == Family::Trophy)
         return true;
+    if (family == Family::Furniture) return true;
     if (IsSeedling(a) != IsSeedling(b) || IsTool(a) != IsTool(b))
         return false;
     if (a.category == kCategoryWeapons)
@@ -322,7 +332,9 @@ int WordScore(const char* chestName, const inv::ItemDesc& d)
     if (d.shown[0] && strcmp(d.shown, d.name) != 0)
         no += Words(d.shown, ownWords + no, 24 - no); // the name as shown ("Ectoplasm", not "Slurp Broth")
     int ng = Words(d.raw, groupWords, 20);
-    ng += Words(inv::CategoryName(d.category), groupWords + ng, 24 - ng);
+    // BuildTools is a storage category shared by props, blocks and actual tools.
+    if (d.category != kCategoryBuilding || IsTool(d))
+        ng += Words(inv::CategoryName(d.category), groupWords + ng, 24 - ng);
     int score = 0;
     const uint8_t slot = d.category == kCategoryEquipment ? d.equipSlot : 0;
     for (int i = 0; i < nc; ++i) {

@@ -26,6 +26,22 @@ try {
     assert.equal(result.index, expected, JSON.stringify({args, result}));
   }
   console.log(`${cases.length} live destination checks passed`);
+  // Slot 1 was marked before another stack arrived in slot 0. Merging must
+  // preserve the selected quantity even if no separate stack remains.
+  for (const selected of [false, true]) {
+    for (const [marked, incoming, merge] of [[50, 50, false], [50, 20, false], [50, 80, false], [50, 20, true]]) {
+      const args = { itemId: 3316218728, selected, marked, incoming, merge };
+      const response = await client.callTool({
+        name: "enshrouded_call", arguments: {op: "lock_preview", args}
+      });
+      const text = response.content[0].text;
+      assert.ok(!response.isError, text);
+      const result = JSON.parse(text);
+      assert.equal(result.originalKept, marked + (!selected && merge ? incoming : 0));
+      assert.equal(result.incomingKept, selected || merge ? 0 : incoming);
+    }
+  }
+  console.log("8 live lock checks passed");
 } finally {
   await client.close();
 }

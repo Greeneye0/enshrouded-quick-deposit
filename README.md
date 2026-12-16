@@ -4,7 +4,7 @@ Sort backpack items into matching chests at your base. Your timing preferences a
 
 ## One ZIP for standalone and Kiln
 
-Download **QuickDeposit-1.3.32.zip** from [Releases](https://github.com/Greeneye0/enshrouded-quick-deposit/releases/latest). Kiln is optional. Choose one method.
+Download **QuickDeposit-1.3.33.zip** from [Releases](https://github.com/Greeneye0/enshrouded-quick-deposit/releases/latest). Kiln is optional. Choose one method.
 
 **Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
@@ -41,7 +41,10 @@ going to Building Materials, move **all copies of that portrait** to Art first.
   chests. Paintings go to Art, Climbing Rose and potted plants to Plants, vanity
   gear to Cosmetics, and building blocks to Building Materials. Plant Fiber and
   harvested Indigo Plant go to Materials. A second Materials chest can take
-  overflow when the first is full.
+  overflow when the first is full. Furniture takes Wig Head, rugs, scaffolds,
+  farm animal pillows and empty plant pots. Potted plants prefer Plants and
+  can use Furniture when Plants is unavailable. Construction Hammer prefers
+  Blueprints (also spelled Blue Prints) and can use Tools.
 * **Category** looks at what each chest holds first. It groups similar items
   together and falls back to labels when it finds no matching contents.
 * **Name** checks chest labels before similar contents. For example, Plant Fiber
@@ -98,10 +101,19 @@ stack-by-stack moves follow for the rest.
 
 Hover a stack in your inventory and press **K**. Kept stacks get a teal border.
 
-- **Items that stack** (Torches, Arrows, Straw): K keeps every one of the item. All its stacks
-  in your backpack are marked, and new ones you pick up arrive marked.
-- **K on a marked stack** frees just that stack: the next deposit takes it, the item stays
-  kept. K on the last marked stack ends the mark. To keep only part of a stack, split it
+Choose **Quick Deposit → Sorting → Lock behavior** in Kiln or edit
+`lockBehavior` in `quick-deposit.ini` while the game is closed. Changing this setting
+leaves saved marks intact. To change an existing item's behavior, clear its marks
+with **K**, then mark it again.
+
+- **All stacks** (`allStacks`, default) keeps all stacks of the item, including
+  new stacks you take from a chest.
+- **Selected stack only** (`selectedStackOnly`) saves the quantity you mark.
+  Mark 50 Plant Fiber and take another 20 from a chest. The next deposit keeps
+  50 and can store the extra 20 even if the game combines them into one stack.
+  Mark another stack to increase the kept quantity.
+- **K on a marked stack** frees that stack. K on the last marked stack ends
+  the mark. To keep only part of a stack, split it
   (Ctrl + mouse) and free the part that may go.
 - **Gear** (anything that doesn't stack) is marked piece by piece. Its mark ends when it leaves
   you: sold, salvaged or put into a chest. Gear in your grave after a death stays marked.
@@ -168,6 +180,7 @@ edit it while the game is closed.
 | `tier2` | `on` | `on`, `dry` (only report the plan) or `off` (only "Deposit Stacks") |
 | `excludeChests` | (none) | chest names to skip, comma-separated (besides names starting with `--`) |
 | `tier2Categories` | `all` | what step 2 may move: `all` or a list such as `Materials,Weapons` |
+| `lockBehavior` | `allStacks` | Choose `selectedStackOnly` to keep the amount marked with K and allow extra stacks to deposit. |
 | `sortingPreference` | `automatic` | `automatic` recognizes dedicated chests, `category` favors similar contents, and `name` favors matching labels. |
 | `tier2Order` | `item,kind,name,weapons,nearest` | Try each rule in turn. `item` looks for the same item, `kind` looks for similar items, `name` matches labels, `weapons` looks for the most weapons for a weapon, and `nearest` uses the closest eligible chest. Leave out a rule to skip it. Unplaced stacks stay in your backpack. |
 | `newItems` | `sort` | `stay` leaves items no chest holds yet in the backpack |

@@ -884,12 +884,16 @@ Destination PickChest(const Config& cfg, uint32_t id, const inv::ItemDesc& d,
         int score = names[c][0] ? NameScore(names[c], d) : 0;
         const Family label = ChestFamily(names[c]);
         const bool specialized = label != Family::Other && label == family;
-        const bool unrelated = label != Family::Other && !specialized;
+        const bool fallbackLabel =
+            (label == Family::Tool && family == Family::Blueprint && IsTool(d)) ||
+            (label == Family::Furniture && family == Family::Plant && strstr(d.raw, "Flower_Pot_"));
+        const bool unrelated = label != Family::Other && !specialized && !fallbackLabel;
         // A category word from an asset ID (Material_*_ClimbingRose) is weak
         // evidence. Preserve explicit item names and deliberate name-first rules.
         const bool dedicated = specialized && family != Family::Material &&
                                family != Family::Building && family != Family::Armor;
         if (dedicated) score = (std::max)(score, 600);
+        else if (fallbackLabel) score = (std::max)(score, kOwnWordScore);
         else if (specialized && !byName) score = (std::max)(score, kOwnWordScore);
         else if (unrelated && !byName && score < 1000) score = 0;
         KindFit fit = FitByKind(d, held, heldCount, score);
@@ -1542,7 +1546,7 @@ void RestoreKeptSpots()
 std::atomic<void*> g_lastApp{nullptr}; // dev inspection
 
 SRWLOCK controlsLock=SRWLOCK_INIT;
-struct Timing {int sort,glow,delay,settle; bool enabled;Tier2Mode tier;bool stay;chat::Mode chatMode; SortingPreference preference;};
+struct Timing {int sort,glow,delay,settle; bool enabled;Tier2Mode tier;bool stay;chat::Mode chatMode; SortingPreference preference; LockBehavior lockBehavior;};
 Timing queued{};
 bool hasTiming=false, depositEnabled=true;
 void Tick(void* app)
@@ -1555,6 +1559,7 @@ void Tick(void* app)
         g_baseCfg.delayMs=queued.delay;
         g_baseCfg.settleMs=queued.settle;
         g_baseCfg.sortingPreference=queued.preference;
+        g_baseCfg.lockBehavior=queued.lockBehavior;
         g_baseCfg.tier2=queued.tier;
         g_baseCfg.newItemsStay=queued.stay;
         if(g_baseCfg.chat!=queued.chatMode)chat::SetMode(g_baseCfg.chat=queued.chatMode);
@@ -1880,7 +1885,7 @@ bool Init()
 
 void QueueControls(const Config& cfg,bool enabled){
     AcquireSRWLockExclusive(&controlsLock);
-    queued={cfg.doubleSortMs,cfg.glowMs,cfg.delayMs,cfg.settleMs,enabled,cfg.tier2,cfg.newItemsStay,cfg.chat,cfg.sortingPreference};
+    queued={cfg.doubleSortMs,cfg.glowMs,cfg.delayMs,cfg.settleMs,enabled,cfg.tier2,cfg.newItemsStay,cfg.chat,cfg.sortingPreference,cfg.lockBehavior};
     hasTiming=true;
     ReleaseSRWLockExclusive(&controlsLock);
 }

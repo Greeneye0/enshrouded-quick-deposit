@@ -24,7 +24,7 @@
 namespace bridge_ops { void Register(); }
 #endif
 
-#define QD_VERSION "1.3.32"
+#define QD_VERSION "1.3.33"
 
 bool LoadProxyTargets();
 
@@ -73,6 +73,11 @@ static DWORD WINAPI HotkeyThread(LPVOID run)
             if (controls.Field(10, preference, 0, 2)) {
                 g_config.sortingPreference = SortingPreference(preference);
                 set("sortingPreference", preference == 2 ? "name" : preference == 1 ? "category" : "automatic");
+            }
+            int lock = int(g_config.lockBehavior);
+            if (controls.Field(11, lock, 0, 1)) {
+                g_config.lockBehavior = LockBehavior(lock);
+                set("lockBehavior", lock ? "selectedStackOnly" : "allStacks");
             }
             controls.Key(0,depositFile,g_config.hotkey);
             controls.Key(1,keepFile,g_config.keepBinding);

@@ -111,4 +111,7 @@ int UnmarkStored(const inv::Owner& player, const inv::Owner* chests, int count);
 // True if any mark keeps an amount (gear and old amount marks), so UnmarkStored has work.
 bool AnyAmountMark();
 
+#ifdef QD_BRIDGE
+void PreviewLock(const inv::Owner& bag, bool selected, int slot, uint32_t marked, Plan& out);
+#endif
 } // namespace keep

@@ -11,6 +11,8 @@ public enum ChatMode { Full, Short, Off }
 
 public enum SortingPreferenceMode { Automatic, Category, Name }
 
+public enum LockBehaviorMode { AllStacks, SelectedStackOnly }
+
 public sealed class SortingOptions
 {
     [Comment("After matching stacks, sort leftovers by the native rules. Dry run logs the plan without moving leftovers.")]
@@ -19,6 +21,8 @@ public sealed class SortingOptions
     public bool KeepNewItems { get; set; } = false;
     [Comment("Automatic recognizes specialized chests such as Art and Cosmetics. Category favors similar contents. Name favors matching chest labels. Existing stacks fill first.")]
     public SortingPreferenceMode SortingPreference { get; set; } = SortingPreferenceMode.Automatic;
+    [Comment("All stacks also protects new stacks of the same item. Selected stack only keeps the amount you mark, even after merging. Clear old marks and mark again to switch them.")]
+    public LockBehaviorMode LockBehavior { get; set; } = LockBehaviorMode.AllStacks;
 }
 
 public sealed class FeedbackOptions
@@ -63,7 +67,8 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
         new(s=>(int)s.Sorting.LeftoverItems,(s,v)=>s.Sorting.LeftoverItems=(TierTwoMode)v,0,2),
         new(s=>s.Sorting.KeepNewItems?1:0,(s,v)=>s.Sorting.KeepNewItems=v!=0,0,1),
         new(s=>(int)s.Feedback.ChatReports,(s,v)=>s.Feedback.ChatReports=(ChatMode)v,0,2),
-        new(s=>(int)s.Sorting.SortingPreference,(s,v)=>s.Sorting.SortingPreference=(SortingPreferenceMode)v,0,2)
+        new(s=>(int)s.Sorting.SortingPreference,(s,v)=>s.Sorting.SortingPreference=(SortingPreferenceMode)v,0,2),
+        new(s=>(int)s.Sorting.LockBehavior,(s,v)=>s.Sorting.LockBehavior=(LockBehaviorMode)v,0,1)
     };
     internal static readonly (string id,string label)[] Actions = {
 ("Deposit","Deposit in base"),

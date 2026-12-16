@@ -29,5 +29,22 @@
   {"asset":"Material_T2_Overgrowth_ClimbingRose","expected":1,"args":{"preference":0,"itemId":779558916,"name0":"Building Materials","held0":2060473756,"name1":"Plants","held1":3965963935}},
   {"asset":"Collection_paintings_01","expected":1,"args":{"preference":0,"itemId":4139841827,"name0":"Building Materials","held0":2060473756,"name1":"Art","held1":4139841827}},
   {"asset":"Vanity_T1_Dress_Chest","expected":2,"args":{"preference":0,"itemId":3179795171,"name0":"Armors","held0":1773390521,"name1":"Heads","held1":1353828797,"name2":"Cosmetics","held2":3948210071}},
-  {"asset":"Collection_paintings_01","expected":0,"args":{"preference":0,"itemId":4139841827,"name0":"Building Materials","held0":4139841827,"name1":"Art"}}
+  {"asset":"Collection_paintings_01","expected":0,"args":{"preference":0,"itemId":4139841827,"name0":"Building Materials","held0":4139841827,"name1":"Art"}},
+  {"asset":"Prop_NPC_barber_hairstyle_dummy_wigHead_00_empty","expected":3,"args":{"itemId":33917198,"preference":0,"name0":"Misc","name1":"Tools","held1":2574733718,"name2":"Heads","held2":1353828797,"name3":"Furniture"}},
+  {"asset":"Prop_Decoration_T0_Scaffold_01","expected":3,"args":{"itemId":2035259170,"preference":0,"name0":"Misc","name1":"Tools","held1":2574733718,"name2":"Heads","held2":1353828797,"name3":"Furniture"}},
+  {"asset":"Prop_Decoration_T0_Scaffold_02","expected":3,"args":{"itemId":492907259,"preference":0,"name0":"Misc","name1":"Tools","held1":2574733718,"name2":"Heads","held2":1353828797,"name3":"Furniture"}},
+  {"asset":"Prop_Decoration_Comfort_T1_Floor_Fur","expected":3,"args":{"itemId":3910511825,"preference":0,"name0":"Misc","name1":"Tools","held1":2574733718,"name2":"Heads","held2":1353828797,"name3":"Furniture"}},
+  {"asset":"Animal_Farm_Housing_Sleeping_Bed","expected":3,"args":{"itemId":2785796264,"preference":0,"name0":"Misc","name1":"Tools","held1":2574733718,"name2":"Heads","held2":1353828797,"name3":"Furniture"}},
+  {"asset":"Animal_Farm_Housing_Sleeping_Bed_YAK_Sanddigger","expected":3,"args":{"itemId":858152914,"preference":0,"name0":"Misc","name1":"Tools","held1":2574733718,"name2":"Heads","held2":1353828797,"name3":"Furniture"}},
+  {"asset":"Flower_Pot_Round_Large_Indigo","expected":3,"args":{"itemId":3965963935,"preference":0,"name0":"Misc","name1":"Tools","held1":2574733718,"name2":"Heads","held2":1353828797,"name3":"Furniture"}},
+  {"asset":"Empty_Flower_Pot_Ancient_Large_Empty","expected":3,"args":{"itemId":3317009560,"preference":0,"name0":"Misc","name1":"Tools","held1":2574733718,"name2":"Heads","held2":1353828797,"name3":"Furniture"}},
+  {"asset":"Prop_Decoration_Comfort1_T1_Chair","expected":3,"args":{"itemId":3714026425,"preference":0,"name0":"Misc","name1":"Tools","held1":2574733718,"name2":"Heads","held2":1353828797,"name3":"Furniture"}},
+  {"asset":"Tool_Quickbuilder_Hammer","expected":2,"args":{"itemId":693164685,"preference":0,"name0":"Misc","name1":"Tools","name2":"Blue Prints"}},
+  {"asset":"Tool_Quickbuilder_Hammer","expected":1,"args":{"itemId":693164685,"preference":0,"name0":"Misc","name1":"Blueprints"}},
+  {"asset":"Tool_Quickbuilder_Hammer","expected":1,"args":{"itemId":693164685,"preference":0,"name0":"Misc","name1":"Tools"}},
+  {"asset":"Tool_T0_Rake_Wooden","expected":1,"args":{"itemId":2574733718,"preference":0,"name0":"Furniture","name1":"Tools"}},
+  {"asset":"Flower_Pot_Round_Large_Indigo","expected":2,"args":{"itemId":3965963935,"preference":0,"name0":"Furniture","name1":"Tools","name2":"Plants"}},
+  {"asset":"Material_T2_Overgrowth_ClimbingRose","expected":2,"args":{"itemId":779558916,"preference":0,"name0":"Furniture","name1":"Tools","name2":"Plants"}},
+  {"asset":"Blueprint_Terrain_05m","expected":1,"args":{"itemId":3261257614,"preference":0,"name0":"Misc","name1":"Blue Prints"}},
+  {"asset":"Prop_Decoration_Comfort_T1_Floor_Fur","expected":1,"args":{"itemId":3910511825,"preference":0,"name0":"Tools","held0":2574733718,"name1":"Furniture","held1":3714026425}}
 ]

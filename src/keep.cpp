@@ -25,6 +25,7 @@
 #include "chat.h"
 #include "inventory.h"
 #include "keep.h"
+#include "client.h"
 #include "lang.h"
 #include "log.h"
 #include "place.h"
@@ -901,7 +902,8 @@ int CopyAtKey(uint64_t key)
 {
     for (int p = 0; p < g_backpack.pageCount; ++p)
         if (static_cast<uint64_t>(g_backpack.pages[p].entity) == key >> 8)
-            return CopyAt(g_backpack, p, static_cast<int>(key & 0xff));
+            return inv::Describe(g_backpack.pages[p].slots[key & 0xff].itemId).maxStack > 1
+                ? -1 : CopyAt(g_backpack, p, static_cast<int>(key & 0xff));
     return -1;
 }
 
@@ -921,7 +923,11 @@ bool CopyPrefer(const inv::Owner& backpack, int mark, std::vector<uint64_t>& out
         for (int s = 0; s < inv::kSlotsPerPage; ++s) {
             const inv::Stack& st = backpack.pages[p].slots[s];
             if (st.itemId && st.count && MarkOf(st.itemId) == mark)
+            {
+                if (inv::Describe(st.itemId).maxStack > 1)
+                    return false;
                 slots.push_back({static_cast<uint64_t>(backpack.pages[p].entity) << 8 | s, CopyAt(backpack, p, s)});
+            }
         }
     if (slots.size() < 2)
         return false;
@@ -1018,9 +1024,6 @@ uint32_t StoredCount(uint32_t itemId)
     return static_cast<uint32_t>(n < kAll ? n : kAll - 1);
 }
 
-// K on a stack of an item that stacks: the whole type is kept, also what you pick up later. K on
-// a kept stack lets just that stack go; K on the last kept one ends the mark. Old marks with an
-// amount ("Straw x50") turn into this on the first K.
 // The count in one backpack slot (page entity << 8 | slot), 0 if it is not one.
 uint32_t CountAt(uint64_t key, uint32_t itemId)
 {
@@ -1118,6 +1121,17 @@ void ToggleType(uint32_t itemId, uint32_t keptHere, uint64_t key, const char* na
     Log("keep marks: %s (item %u)", line + 15, itemId);
 }
 
+// The game can merge stacks during sorting. Store a finite quantity for a selected
+// stack so the same number survives the merge and the host can deposit the excess.
+static uint32_t LockAmount(LockBehavior mode, uint32_t kept, uint32_t keptHere, uint32_t count)
+{
+    if (mode == LockBehavior::AllStacks)
+        return kAll;
+    if (keptHere)
+        return kept > keptHere ? kept - keptHere : 0;
+    return count >= kAll - kept ? kAll - 1 : kept + count;
+}
+
 // K on a stack: a stack that is kept (in part) comes off the kept amount, any other is added to it.
 bool ToggleStack(uint32_t itemId, uint32_t count, uint32_t keptHere, uint64_t key)
 {
@@ -1126,10 +1140,10 @@ bool ToggleStack(uint32_t itemId, uint32_t count, uint32_t keptHere, uint64_t ke
         return false;
     inv::ItemDesc desc = inv::Describe(itemId);
     const char* shown = desc.shown; // chat: the name as the game shows it
-    if (desc.maxStack > 1) {
-        ToggleType(itemId, keptHere, key, name, shown);
-        return true;
-    }
+    const bool stackable = desc.maxStack > 1;
+    const auto mode = stackable ? client::CurrentConfig().lockBehavior : LockBehavior::SelectedStackOnly;
+    if (stackable && mode == LockBehavior::SelectedStackOnly)
+        SplitSharedMark(itemId);
     int mark = MarkOf(itemId);
     uint32_t kept = 0; // what the mark keeps now
     for (const KeptSlot& k : g_keptSlots)
@@ -1138,7 +1152,11 @@ bool ToggleStack(uint32_t itemId, uint32_t count, uint32_t keptHere, uint64_t ke
     // only what is kept here, so K on every kept stack always ends the mark.
     if (!keptHere && mark >= 0 && g_marks[mark].amount != kAll && g_marks[mark].amount > kept)
         kept = g_marks[mark].amount;
-    uint32_t amount = keptHere ? kept - (keptHere < kept ? keptHere : kept) : kept + count;
+    uint32_t amount = LockAmount(mode, kept, keptHere, count);
+    if (amount == kAll) {
+        ToggleType(itemId, keptHere, key, name, shown);
+        return true;
+    }
     char line[256];
     if (!amount) {
         if (mark >= 0)
@@ -1155,7 +1173,7 @@ bool ToggleStack(uint32_t itemId, uint32_t count, uint32_t keptHere, uint64_t ke
         if (!keptHere)
             m.prefer.push_back(key);
         // The copy in this slot joins or leaves the kept copies; never more than the amount.
-        const int copy = CopyAtKey(key);
+        const int copy = stackable ? -1 : CopyAtKey(key);
         if (keptHere) {
             auto it = std::find(m.copies.begin(), m.copies.end(), copy);
             if (copy >= 0 && it != m.copies.end())
@@ -1375,5 +1393,19 @@ std::vector<SlotSeen> LastFrameSlots()
     std::lock_guard<std::mutex> lock(g_slotsLock);
     return g_lastFrame;
 }
+
+#ifdef QD_BRIDGE
+// Simulate a mark and a later transfer without touching character marks or storage.
+void PreviewLock(const inv::Owner& bag, bool selected, int slot, uint32_t marked, Plan& out)
+{
+    const auto mode = selected ? LockBehavior::SelectedStackOnly : LockBehavior::AllStacks;
+    const uint32_t amount = LockAmount(mode, 0, 0, marked);
+    const auto& page = bag.pages[0];
+    const uint32_t id = page.slots[slot].itemId;
+    const std::vector<uint64_t> keys{(uint64_t(page.entity) << 8) | uint64_t(slot)};
+    const auto* order = &keys;
+    PlanCore(bag, [id](uint32_t item) { return item == id ? 0 : -1; }, &amount, &order, false, out);
+}
+#endif
 
 } // namespace keep

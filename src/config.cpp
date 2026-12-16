@@ -39,6 +39,7 @@ static void WriteDefaults(const Config& c)
         "; tier2Categories: all, or the item categories tier 2 may move: Equipment, Weapons,\n"
         ";   Tools, Instrument, FishingRod, BuildTools, Consumables, Ammunition, Materials,\n"
         ";   Blueprints, Collectibles, AnimalFood, PetFood, WeaponGem\n"
+        "; lockBehavior = allStacks (include new stacks) or selectedStackOnly (keep the marked quantity)\n"
         "; sortingPreference = automatic (specialized chests), category (group by kind), or name (chest names first)\n"
         "; tier2Order: how tier 2 picks a chest, first match wins: item (holds the same item), kind\n"
         ";   (holds the most items of the same kind), name (its name matches the item), weapons (holds\n"
@@ -68,6 +69,7 @@ static void WriteDefaults(const Config& c)
         "settleMs=%d\n"
         "tier2=on\n"
         "tier2Categories=%s\n"
+        "lockBehavior=allStacks\n"
         "sortingPreference=automatic\n"
         "tier2Order=%s\n"
         "newItems=sort\n"
@@ -97,7 +99,7 @@ static void AddMissingSettings(const Config& c)
     const char* const settings[][2] = {
         {"enabled", "1"},          {"doubleSortMs", num[0]},  {"hotkey", ""},
         {"delayMs", num[1]},       {"settleMs", num[2]},      {"tier2", "on"},
-        {"sortingPreference", "automatic"}, {"tier2Categories", kDefaultCategories}, {"tier2Order", kDefaultOrder}, {"newItems", "sort"},
+        {"lockBehavior", "allStacks"}, {"sortingPreference", "automatic"}, {"tier2Categories", kDefaultCategories}, {"tier2Order", kDefaultOrder}, {"newItems", "sort"},
         {"excludeChests", ""},     {"glowMs", glow},          {"keepKey", "K, Pad:LS"},
         {"language", "auto"},      {"chat", "full"},          {"noFun", "false"},
     };
@@ -258,6 +260,8 @@ Config LoadConfig()
     c.tier2Categories = ParseCategories(buf);
     GetPrivateProfileStringA("QuickDeposit", "tier2Order", kDefaultOrder, buf, sizeof(buf), IniPath());
     ParseTier2Order(buf, c);
+    GetPrivateProfileStringA("QuickDeposit", "lockBehavior", "allStacks", buf, sizeof(buf), IniPath());
+    c.lockBehavior = !_stricmp(buf, "selectedStackOnly") ? LockBehavior::SelectedStackOnly : LockBehavior::AllStacks;
     GetPrivateProfileStringA("QuickDeposit", "sortingPreference", "automatic", buf, sizeof(buf), IniPath());
     c.sortingPreference = !_stricmp(buf, "category") ? SortingPreference::Category :
                           !_stricmp(buf, "name") ? SortingPreference::Name : SortingPreference::Automatic;

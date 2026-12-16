@@ -15,8 +15,9 @@ constexpr uint8_t kCategoryWeapons = 2;
 constexpr uint8_t kCategoryBuilding = 6; // BuildTools: blocks, but also farm animals and props
 constexpr uint8_t kCategoryConsumables = 7;
 constexpr uint8_t kCategoryAmmunition = 8;
+constexpr uint8_t kCategoryBlueprints = 10;
 
-enum class Family { Other, Art, Plant, Cosmetic, Trophy, Material, Building, Armor };
+enum class Family { Other, Art, Plant, Cosmetic, Trophy, Material, Building, Armor, Furniture, Tool, Blueprint };
 Family ItemFamily(const inv::ItemDesc& d);
 Family ChestFamily(const char* name);
 bool SameGroup(const inv::ItemDesc& a, const inv::ItemDesc& b);
