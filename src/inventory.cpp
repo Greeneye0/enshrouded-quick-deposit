@@ -1215,6 +1215,8 @@ void ResolveTypeNames()
         static_cast<int>(sizeof(kTypeNameIds) / sizeof(kTypeNameIds[0])), g_typeNames[0].c_str(), g_typeNames[4].c_str());
 }
 
+bool NamesPending() { return g_anyWanted.load(); }
+
 void ResolveNames()
 {
     if (!g_typeNamesDone && LocaUsable())

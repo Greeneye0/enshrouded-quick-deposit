@@ -81,6 +81,6 @@ void* LastApp();
 namespace inv { struct Owner; }
 namespace client {
 int PreviewDestination(const Config&, uint32_t, const inv::Owner*, int, const char (*)[96],
-                       const float*, const char*&);
+                       const float*, const char*&, bool*);
 }
 #endif

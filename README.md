@@ -4,7 +4,7 @@ Sort backpack items into matching chests at your base. Your timing preferences a
 
 ## One ZIP for standalone and Kiln
 
-Download **QuickDeposit-1.3.33.zip** from [Releases](https://github.com/Greeneye0/enshrouded-quick-deposit/releases/latest). Kiln is optional. Choose one method.
+Download **QuickDeposit-1.3.34.zip** from [Releases](https://github.com/Greeneye0/enshrouded-quick-deposit/releases/latest). Kiln is optional. Choose one method.
 
 **Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
@@ -53,6 +53,34 @@ going to Building Materials, move **all copies of that portrait** to Art first.
 With the default rules, an existing copy still takes priority in all three modes.
 For a custom `tier2Order`, Automatic keeps your order. Category and Name swap
 only the positions of `kind` and `name` if needed. Omitted rules stay omitted.
+
+### Custom categories (optional, INI only)
+
+Close the game and open `greeneye/quick-deposit/quick-deposit.ini` in the game folder.
+The same file works with Kiln. Find `[CustomCategories]` and remove the leading
+`;` from a sample rule or add your own. Leave all rules commented for normal sorting.
+
+```ini
+[CustomCategories]
+; Gardening=Climbing Rose,Flower_Pot_Round_Large_Indigo,Reed Seedling
+; Furniture=Wig Head,Fur Rug,Scaffold I,Scaffold II,Farm Animal Pillow
+; Cooking=Salt,Flour,Sugar
+; Brewing=Honey,Water,Chamomile
+```
+
+For example, enable the Gardening line and name a chest **Gardening**. Climbing Rose
+will go there even if a Plants chest already has a stack. Items already in storage
+stay where they are. Use exact names in your game language or internal asset names
+for language-independent rules. Matching ignores case. Save as UTF-8.
+
+* Use `Supplies=@Materials` for a whole game category. An individual item wins
+  over a category. The first matching rule of equal specificity wins.
+* Custom rules run with `tier2=on` before normal stacking in all three sorting
+  preferences. Locks, excluded chests, `newItems=stay` and tier 2 filters still apply.
+* Among matching chests, partial stacks come first, then the nearest available
+  chest. If none can take the item, the usual sorting rules apply.
+
+### Default sorting
 
 The default sequence is
 

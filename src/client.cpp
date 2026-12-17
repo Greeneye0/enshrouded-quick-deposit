@@ -23,6 +23,7 @@
 //                    source slot = (page entity, index) at +0x1c.
 //   Both use type 2 at +0x24.
 #include <windows.h>
+#include "custom_categories.h"
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -120,14 +121,15 @@ template <class T> T& At(void* base, size_t offset)
 
 // --- state --------------------------------------------------------------------------------
 
-enum class Phase { Idle, Whole, Tier1, Tier2, Settle2 };
+enum class Phase { Idle, Names, Whole, Tier1, Tier2, Settle2 };
 
 // Why a stack went to its chest, in order of preference.
-enum class Reason { SameItem, SameKind, SameCategory, ChestName, Nearest };
+enum class Reason { Custom, SameItem, SameKind, SameCategory, ChestName, Nearest };
 
 const char* ReasonText(Reason r)
 {
     switch (r) {
+    case Reason::Custom: return "custom category";
     case Reason::SameItem: return "same item";
     case Reason::SameKind: return "same kind";
     case Reason::SameCategory: return "weapons";
@@ -156,6 +158,7 @@ struct Run {
     int moveCount = 0;
     int pass = 0;
     int passFirst = 0; // first move of the current pass
+    bool singleMoves[kMaxChests]; // bypass automatic stacking for custom routes
     int tier1[kMaxChests]; // chests that get "Deposit Stacks" (indices into chests)
     int tier1Count = 0;
     bool tier1Pending = false;
@@ -437,6 +440,62 @@ bool ScanBase(void* cl, const Config& cfg, BaseScan& out, std::string& why)
 }
 
 void PlanTier2(bool onlyNew);
+bool FreeSlot(const inv::Owner& o, int& page, int& slot);
+
+int CustomDestination(const Config& cfg, uint32_t id, const inv::ItemDesc& d,
+                      const inv::Owner* owners, int count, const char (*names)[96], const float* dist)
+{
+    if (!cfg.custom || !d.known || d.category >= 32 || !(cfg.tier2Categories & (1u << d.category)))
+        return -1;
+    const char* target = cfg.custom->Target(d);
+    if (!target) return -1;
+    int best = -1;
+    bool merging = false;
+    for (int c = 0; c < count; ++c) {
+        if (!CustomCategories::Equal(target, names[c])) continue;
+        bool partial = false;
+        const auto& owner = owners[c];
+        for (int p = 0; p < owner.pageCount && !partial; ++p) {
+            if (!IsStoragePage(owner.pages[p])) continue;
+            for (const auto& s : owner.pages[p].slots)
+                if (s.itemId == id && s.count < d.maxStack) { partial = true; break; }
+        }
+        int pg, sl;
+        if (!partial && !FreeSlot(owner, pg, sl)) continue;
+        if (best < 0 || (partial && !merging) || (partial == merging && dist && dist[c] < dist[best])) {
+            best = c;
+            merging = partial;
+        }
+    }
+    return best;
+}
+
+// A native refill takes every matching item. Route affected chests through the
+// individual transfer planner instead, on both the local host and remote clients.
+void ProtectItem(const Config& cfg, uint32_t item, const inv::Owner* owners, int count,
+                 const char (*names)[96], bool* singleMoves)
+{
+    if (!item || !cfg.custom || cfg.tier2 != Tier2Mode::On ||
+        CustomDestination(cfg, item, inv::Describe(item), owners, count, names, nullptr) < 0) return;
+    for (int c = 0; c < count; ++c)
+        if (CountOf(owners[c], item)) singleMoves[c] = true;
+}
+
+void ProtectCustomRoutes(Run& r)
+{
+    std::fill_n(r.singleMoves, r.chestCount, false);
+    if (!g_cfg.custom || g_cfg.tier2 != Tier2Mode::On || !r.chestsVisible) return;
+    static char names[kMaxChests][96];
+    for (int c = 0; c < r.chestCount; ++c)
+        if (!inv::CustomName(g_client, r.chests[c], names[c], sizeof(names[c]))) names[c][0] = 0;
+    const auto& pack = r.backpackBefore;
+    for (int p = 0; p < pack.pageCount; ++p) {
+        const auto& page = pack.pages[p];
+        if (!IsStoragePage(page) || inv::IsHotbarPage(pack, page.entity)) continue;
+        for (const auto& s : page.slots)
+            ProtectItem(g_cfg, s.itemId, r.chestsBefore, r.chestCount, names, r.singleMoves);
+    }
+}
 
 // Whether chest holds any item in the backpack's storage rows (so "Deposit Stacks" can act).
 bool SharesItem(const inv::Owner& backpack, const inv::Owner& chest)
@@ -609,6 +668,8 @@ bool StartRetry()
     return true;
 }
 
+void BeginRoutes(Run& r);
+
 bool Start(void* cl, std::string& why)
 {
     // Whose marks count is not known yet (keep.h Waiting): a deposit now could take them.
@@ -649,8 +710,8 @@ bool Start(void* cl, std::string& why)
     Log("deposit: %d chests in this base; inventories %s (%d of %d chests visible)", r.chestCount,
         readable ? "readable" : "not readable", visible, r.chestCount);
     // Kept items need the contents: "Deposit Stacks" into every chest would take them along.
-    if (keep::Any() && !r.chestsVisible) {
-        why = "inventories not readable yet, and you keep marked items";
+    if ((keep::Any() || (g_cfg.custom && g_cfg.tier2 == Tier2Mode::On)) && !r.chestsVisible) {
+        why = "inventories not readable yet for protected stacks or custom categories";
         Log("deposit: %s - nothing sent", why.c_str());
         char line[512];
         _snprintf_s(line, _TRUNCATE, "Quick Deposit: %s", lang::T(lang::Str::ChestsUnreadable));
@@ -676,17 +737,39 @@ bool Start(void* cl, std::string& why)
         Log("deposit: your %d pages (entity:kind:filled:role):%s", r.backpackBefore.pageCount, pages);
     }
 
+    // Localized names may only be resolved during UI drawing. Give new items
+    // a UI frame before any native refill can claim their stacks.
+    if (g_cfg.custom && g_cfg.tier2 == Tier2Mode::On) {
+        for (int p = 0; p < r.backpackBefore.pageCount; ++p)
+            for (const auto& s : r.backpackBefore.pages[p].slots)
+                if (s.itemId) inv::Describe(s.itemId);
+        if (inv::NamesPending()) {
+            r.phase = Phase::Names;
+            r.nextTime = GetTickCount64() + 1;
+            return true;
+        }
+    }
+    BeginRoutes(r);
+    return true;
+}
+
+void BeginRoutes(Run& r)
+{
     // With this game hosting the world: first everything that goes onto stacks the chests already
     // hold, at once, the way a Quick Stack Station deposits (host.h); then the rest as usual.
-    if (r.chestsVisible && host::RequestWholeBase(playerId, r.chests, r.chestCount)) {
+    ProtectCustomRoutes(r);
+    uint32_t bulk[kMaxChests];
+    int bulkCount = 0;
+    for (int c = 0; c < r.chestCount; ++c)
+        if (!r.singleMoves[c]) bulk[bulkCount++] = r.chests[c];
+    if (r.chestsVisible && bulkCount && host::RequestWholeBase(r.playerId, bulk, bulkCount)) {
         Log("deposit: whole-base deposit asked of this game's host part");
         r.wholeAt = GetTickCount64();
         r.phase = Phase::Whole;
         r.nextTime = 0;
-        return true;
+        return;
     }
     BeginPasses(r.backpackBefore, r.chestsBefore);
-    return true;
 }
 
 // Tier 1 and the first tier 2 pass, planned from these inventories (as they were at the start,
@@ -699,6 +782,7 @@ void BeginPasses(const inv::Owner& backpack, const inv::Owner* chests)
     // Chests holding a kept item you carry are left out: their stacks go there one by one.
     r.tier1Count = 0;
     for (int c = 0; c < r.chestCount; ++c) {
+        if (r.singleMoves[c]) continue;
         if (r.chestsVisible && !SharesItem(backpack, chests[c]))
             continue;
         if (r.chestsVisible && HoldsKeptItem(backpack, chests[c])) {
@@ -846,6 +930,8 @@ struct Destination {
 Destination PickChest(const Config& cfg, uint32_t id, const inv::ItemDesc& d,
                       const inv::Owner* owners, int count, const char (*names)[96], const float* dist)
 {
+    int custom = CustomDestination(cfg, id, d, owners, count, names, dist);
+    if (custom >= 0) return {custom, Reason::Custom, -1, -1, false, true};
     int sameItem = -1, kindChest = -1, catChest = -1, nameChest = -1, nearChest = -1;
     int bestCat = 0, bestName = 0, sameItemKind = -1;
     uint64_t sameItemCount = 0;
@@ -1095,7 +1181,7 @@ void PlanTier2(bool onlyNew)
             }
             if (left && r.moveCount < kMaxMoves) {
                 int pg, sl;
-                FreeSlot(ch, pg, sl);
+                if (!FreeSlot(ch, pg, sl)) continue; // partial stack only, retry remainder next pass
                 ch.pages[pg].slots[sl] = st; // reserve the slot for the next stacks
                 ch.pages[pg].slots[sl].count = left;
                 add(pg, sl, left, keepCount > 0);
@@ -1678,6 +1764,10 @@ void Tick(void* app)
         return;
     }
     switch (r.phase) {
+    case Phase::Names:
+        if (!inv::NamesPending() || now - r.nextTime >= 500)
+            BeginRoutes(r);
+        break;
     case Phase::Whole: {
         int filled = host::WholeBaseResult();
         if (filled < 0 && now - r.wholeAt < 1500) {
@@ -1847,8 +1937,9 @@ void UiCommandLoopHook(void* app)
 
 #ifdef QD_BRIDGE
 int PreviewDestination(const Config& cfg, uint32_t id, const inv::Owner* owners, int count,
-                       const char (*labels)[96], const float* distances, const char*& reason)
+                       const char (*labels)[96], const float* distances, const char*& reason, bool* singleMoves)
 {
+    ProtectItem(cfg, id, owners, count, labels, singleMoves);
     auto pick = PickChest(cfg, id, inv::Describe(id), owners, count, labels, distances);
     reason = pick.chest < 0 ? "none" : ReasonText(pick.reason);
     return pick.chest;

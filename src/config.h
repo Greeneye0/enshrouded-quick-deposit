@@ -12,8 +12,10 @@ enum class Tier2Mode { Off, DryRun, On };
 enum class Tier2Rule : uint8_t { SameItem, SameKind, ChestName, Weapons, Nearest };
 constexpr int kTier2Rules = 5;
 
+class CustomCategories;
 struct Config
 {
+    const CustomCategories* custom = nullptr; // immutable, owned by LoadConfig
     bool enabled = true;
     greeneye::input::Binding hotkey;     // optional extra key or button to deposit; unbound = none
     greeneye::input::Binding keepBinding; // keep mark: see keepKey

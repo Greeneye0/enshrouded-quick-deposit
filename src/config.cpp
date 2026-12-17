@@ -5,6 +5,7 @@
 #include <cctype>
 #include <algorithm>
 #include "config.h"
+#include "custom_categories.h"
 #include "inventory.h"
 #include "log.h"
 #include "../../common/greeneye.h"
@@ -111,7 +112,7 @@ static void AddMissingSettings(const Config& c)
             continue;
         const char* value = s[1];
         for (const char* sec = sections; sec < sections + len && *sec; sec += strlen(sec) + 1) {
-            if (_stricmp(sec, "QuickDeposit") == 0 ||
+            if (_stricmp(sec, "QuickDeposit") == 0 || _stricmp(sec, "CustomCategories") == 0 ||
                 (GetPrivateProfileStringA(sec, s[0], "\x01", buf, sizeof(buf), IniPath()) == 1 && buf[0] == '\x01'))
                 continue;
             WritePrivateProfileStringA(sec, s[0], nullptr, IniPath());
@@ -245,6 +246,8 @@ Config LoadConfig()
         AddMissingSettings(c);
 
     char buf[512];
+    static const auto custom = CustomCategories::Load(IniPath());
+    if (!custom.Empty()) c.custom = &custom;
     c.enabled = GetPrivateProfileIntA("QuickDeposit", "enabled", 1, IniPath()) != 0;
     ReadKeys(c);
     c.doubleSortMs = ClampInt(GetPrivateProfileIntA("QuickDeposit", "doubleSortMs", c.doubleSortMs, IniPath()), 0, 2000, c.doubleSortMs);

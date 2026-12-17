@@ -57,7 +57,7 @@ struct ItemDesc {
     char name[64];  // readable: "Wand Epic Fire"
     char raw[96];   // internal: "Weapon_T1_1H_WandEpic_01_Fire"
     char shown[96]; // as the game shows it, in its language ("Raw Wolf Meat"); else name. For
-                    // chat and reports only: chest matching and keep marks use name and raw.
+                    // chat, reports and localized chest and custom category matching.
 };
 
 // Hooks ViewInit (to learn the client's ECS registry) and the item lookup (to learn the item
@@ -140,6 +140,7 @@ const uint8_t* RawItemInfo(uint32_t itemId);
 // Looks up the shown names Describe() could not yet (they need the UI being built): call it
 // from code that runs while the game builds its UI.
 void ResolveNames();
+bool NamesPending();
 
 // You left the world: forget its registries, so the next world's are learned and identified
 // afresh (game thread).
