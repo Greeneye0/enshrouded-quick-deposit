@@ -15,19 +15,25 @@ public enum LockBehaviorMode { AllStacks, SelectedStackOnly }
 
 public sealed class SortingOptions
 {
+    [Comment("Automatic recognizes specialized chests such as Art and Cosmetics. Category favors similar contents. Name favors matching chest labels. Existing stacks fill first. Your own categories stay in the Quick Deposit INI file.")]
+    public SortingPreferenceMode SortingPreference { get; set; } = SortingPreferenceMode.Automatic;
     [Comment("After matching stacks, sort leftovers by the native rules. Dry run logs the plan without moving leftovers.")]
     public TierTwoMode LeftoverItems { get; set; } = TierTwoMode.On;
+}
+
+public sealed class KeepInBackpackOptions
+{
+    [Comment("All stacks also protects new stacks of the same item. Selected stack only keeps the amount you mark, even after merging. Clear old marks and mark again to switch them.")]
+    [PreviewImage("previews/kept-items.png")]
+    public LockBehaviorMode LockBehavior { get; set; } = LockBehaviorMode.AllStacks;
     [Comment("Items that no chest holds stay in your backpack.")]
     public bool KeepNewItems { get; set; } = false;
-    [Comment("Automatic recognizes specialized chests such as Art and Cosmetics. Category favors similar contents. Name favors matching chest labels. Existing stacks fill first.")]
-    public SortingPreferenceMode SortingPreference { get; set; } = SortingPreferenceMode.Automatic;
-    [Comment("All stacks also protects new stacks of the same item. Selected stack only keeps the amount you mark, even after merging. Clear old marks and mark again to switch them.")]
-    public LockBehaviorMode LockBehavior { get; set; } = LockBehaviorMode.AllStacks;
 }
 
 public sealed class FeedbackOptions
 {
     [Comment("How long filled chests glow after closing the inventory. Zero turns the glow off.")]
+    [PreviewImage("previews/chest-glow.png")]
     [Range(0, 60, 0.1, Unit = "s")] public double ChestGlow { get; set; } = 10;
     [Comment("Choose detailed reports, a one-line summary or no chat messages.")]
     public ChatMode ChatReports { get; set; } = ChatMode.Full;
@@ -44,10 +50,12 @@ public sealed class AdvancedOptions
 public sealed class Preferences
 {
 [Comment("Allow new deposits. Current transfers finish and keep marks remain available. Disable both launcher entries to skip loading next time.")]
+    [PreviewImage("previews/deposit.png")]
     public bool Enabled { get; set; } = true;
     [Comment("At your base, press Sort (default G) twice in your backpack to deposit items into chests. At 500 ms, you have half a second between presses. Raise it for more time. Set to 0 to disable this shortcut. Single presses still sort.")]
     [Range(0, 2000, 10, Unit = "ms")] public int DoubleSortWindow { get; set; } = 500;
     public SortingOptions Sorting { get; set; } = new();
+    public KeepInBackpackOptions KeepInBackpack { get; set; } = new();
     public FeedbackOptions Feedback { get; set; } = new();
     public AdvancedOptions Advanced { get; set; } = new();
 }
@@ -65,10 +73,10 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
         new(s=>s.Advanced.CommandDelay,(s,v)=>s.Advanced.CommandDelay=v,0,2000),
         new(s=>(int)Math.Round(s.Advanced.HostResponseTime*1000),(s,v)=>s.Advanced.HostResponseTime=v/1000.0,200,10000),
         new(s=>(int)s.Sorting.LeftoverItems,(s,v)=>s.Sorting.LeftoverItems=(TierTwoMode)v,0,2),
-        new(s=>s.Sorting.KeepNewItems?1:0,(s,v)=>s.Sorting.KeepNewItems=v!=0,0,1),
+        new(s=>s.KeepInBackpack.KeepNewItems?1:0,(s,v)=>s.KeepInBackpack.KeepNewItems=v!=0,0,1),
         new(s=>(int)s.Feedback.ChatReports,(s,v)=>s.Feedback.ChatReports=(ChatMode)v,0,2),
         new(s=>(int)s.Sorting.SortingPreference,(s,v)=>s.Sorting.SortingPreference=(SortingPreferenceMode)v,0,2),
-        new(s=>(int)s.Sorting.LockBehavior,(s,v)=>s.Sorting.LockBehavior=(LockBehaviorMode)v,0,1)
+        new(s=>(int)s.KeepInBackpack.LockBehavior,(s,v)=>s.KeepInBackpack.LockBehavior=(LockBehaviorMode)v,0,1)
     };
     internal static readonly (string id,string label)[] Actions = {
 ("Deposit","Deposit in base"),
@@ -152,7 +160,8 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
             if(separateColor && i>=6 && i<=8)continue;
             var f=Fields[i];
             int want=f.Read(prefs), offset=4*(i<8 ? i+1 : i+2);
-            if(want!=last[i] || (initial && i==0 && want==0)){
+            if(want!=last[i] || (initial && i==0 && want==0) ||
+               (initial && Id=="continue" && i==1 && want==1)){ // a hidden address stays hidden
                 view.Write(128+offset,Math.Clamp(want,f.Min,f.Max)-f.Min+1);
                 last[i]=want;
             } else if(view.ReadInt32(128+offset)==0){

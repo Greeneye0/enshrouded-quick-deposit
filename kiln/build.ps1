@@ -9,3 +9,4 @@ $out=(New-Item -ItemType Directory -Force "$PSScriptRoot/../build/kiln-controls"
 dotnet $compiler /nologo /nostdlib /target:library /nullable:enable /optimize /deterministic @refs "/out:$out/$($manifest.entryAssembly)" "$PSScriptRoot/Companion.cs"
 if($LASTEXITCODE){throw "Kiln companion failed to compile"}
 Copy-Item "$PSScriptRoot/kiln.mod.json","$PSScriptRoot/mod-icon.png" -Destination $out
+Copy-Item "$PSScriptRoot/previews" -Destination $out -Recurse -Force
