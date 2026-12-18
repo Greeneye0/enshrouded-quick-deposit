@@ -2,7 +2,7 @@
     "id": "quick-deposit",
     "kilnSharedFunctions": "engine",
     "name": "Quick Deposit",
-    "version": "1.3.35",
+    "version": "1.3.36",
     "dll": "quick-deposit.dll",
     "side": "both",
     "api": 1,

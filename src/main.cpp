@@ -24,7 +24,7 @@
 namespace bridge_ops { void Register(); }
 #endif
 
-#define QD_VERSION "1.3.35"
+#define QD_VERSION "1.3.36"
 
 bool LoadProxyTargets();
 

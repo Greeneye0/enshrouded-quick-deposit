@@ -4,7 +4,7 @@ Sort backpack items into matching chests at your base. Your timing preferences a
 
 ## One ZIP for standalone and Kiln
 
-Download **QuickDeposit-1.3.35.zip** from [Releases](https://github.com/Greeneye0/enshrouded-quick-deposit/releases/latest). Kiln is optional. Choose one method.
+Download **QuickDeposit-1.3.36.zip** from [Releases](https://github.com/Greeneye0/enshrouded-quick-deposit/releases/latest). Kiln is optional. Choose one method.
 
 **Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
